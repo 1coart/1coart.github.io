@@ -1,0 +1,702 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sala de exposiciones VR</title>
+<meta name="claude:search" content="Sala de exposiciones virtual en 3D para recorrer con gafas Meta Quest mediante WebXR, o con teclado y ratón en el ordenador. Se añaden imágenes propias como cuadros y se ajustan pared, posición, altura, tamaño real, marco, paspartú, cartela y foco; también las medidas, colores, suelo y panel central de la sala. Funciona como un museo o galería de arte virtual con editor de planta.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: sobria, la de un conservador que monta una sala
+   IDEA: la hoja de montaje de una exposición (planta + ficha de cada obra)
+   PICTURE: la propia sala 3D a sangre
+   COLOUR and TYPE: grafito, blanco papel y bermellón de etiqueta; Archivo
+   LAYOUT: escena a pantalla completa, panel de montaje a la derecha */
+:root{--bg:#121315;--pn:#1b1c1f;--pn2:#25262a;--ink:#ecebe6;--mut:#9e9c96;--line:#35363b;--ac:#e2552c;color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:15px/1.5 Archivo,system-ui,sans-serif;overflow:hidden}
+button,input,select{font:inherit;color:inherit}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+#stage{position:fixed;inset:0}#stage canvas{display:block;touch-action:none;outline:none}
+.bar{position:fixed;left:14px;top:14px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;max-width:calc(100% - 28px)}
+.ttl{background:rgba(20,21,23,.82);backdrop-filter:blur(8px);padding:9px 14px;border-radius:10px;font-weight:600;letter-spacing:.01em}
+.ttl small{display:block;font-weight:400;color:var(--mut);font-size:12px}
+.btn{min-height:42px;padding:0 15px;border-radius:10px;border:1px solid var(--line);background:rgba(27,28,31,.9);cursor:pointer;font-weight:500}
+.btn:hover{border-color:#55575d}.btn:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+.btn.pri{background:var(--ac);border-color:var(--ac);color:#fff;font-weight:600}
+.btn[disabled]{opacity:.55;cursor:not-allowed}
+.btn.sm{min-height:36px;padding:0 11px;font-size:14px}
+.btn.warn{color:#ff9a7c}
+</style>
+<div id="stage"></div>
+<div class="bar">
+  <div class="ttl"><span id="h-name">Mi sala</span><small id="h-sub">Arrastra para mirar · WASD para caminar</small></div>
+  <button class="btn pri" id="vr">Entrar en VR</button>
+  <button class="btn" id="tg-panel" aria-expanded="true">Montaje</button>
+  <button class="btn" id="tg-help">Ayuda</button>
+</div>
+
+<style>
+#panel{position:fixed;top:0;right:0;bottom:0;width:min(400px,100%);background:var(--pn);border-left:1px solid var(--line);display:flex;flex-direction:column;transition:transform .25s}
+#panel.off{transform:translateX(102%)}
+.tabs{display:flex;border-bottom:1px solid var(--line)}
+.tabs button{flex:1;min-height:48px;background:none;border:0;border-bottom:2px solid transparent;cursor:pointer;color:var(--mut);font-weight:600}
+.tabs button[aria-selected=true]{color:var(--ink);border-color:var(--ac)}
+.pbody{overflow-y:auto;padding:16px;flex:1}
+.sec{margin-bottom:18px}.sec h3{font-size:13px;font-weight:600;color:var(--mut);margin:0 0 8px}
+.row{display:grid;grid-template-columns:7.2em minmax(0,1fr) 5.2em;gap:8px;align-items:center;margin-bottom:8px}
+.row.two{grid-template-columns:7.2em minmax(0,1fr)}
+.row label{font-size:14px;color:#cfcdc7}
+input[type=text],input[type=number],select{width:100%;min-height:38px;background:var(--pn2);border:1px solid var(--line);border-radius:8px;padding:0 9px;font-size:16px}
+input[type=number]{padding:0 6px}
+input[type=range]{width:100%;accent-color:var(--ac)}
+input[type=color]{width:100%;height:38px;border:1px solid var(--line);border-radius:8px;background:var(--pn2);padding:3px}
+input[type=checkbox]{width:20px;height:20px;accent-color:var(--ac)}
+.chk{display:flex;gap:10px;align-items:center;min-height:36px;font-size:14px;cursor:pointer}
+.acts{display:flex;flex-wrap:wrap;gap:8px}
+.note{font-size:13px;color:var(--mut);margin:6px 0 0}
+.sw{display:flex;gap:6px;flex-wrap:wrap;margin:-2px 0 10px 7.6em}
+.sw button{width:28px;height:28px;border-radius:50%;border:1px solid #0006;cursor:pointer}
+</style>
+<aside id="panel" aria-label="Panel de montaje">
+  <div class="tabs" role="tablist">
+    <button role="tab" data-t="obras" aria-selected="true">Obras</button>
+    <button role="tab" data-t="sala" aria-selected="false">Sala</button>
+    <button role="tab" data-t="archivo" aria-selected="false">Archivo</button>
+  </div>
+
+  <style>
+  .plan{background:#0f1012;border:1px solid var(--line);border-radius:10px;aspect-ratio:1.35;width:100%;display:block;touch-action:none}
+  .pl-room{fill:#1d1e21;stroke:#d9d6cf;stroke-width:.08}
+  .pl-panel{fill:#d9d6cf}
+  .pl-art{stroke:#8f8c86;stroke-width:.16;stroke-linecap:butt;cursor:grab}
+  .pl-art.on{stroke:var(--ac)}
+  .pl-hit{stroke:transparent;stroke-width:.6;cursor:grab}
+  .pl-lbl{fill:#6f6d68;font:600 .34px Archivo,sans-serif;text-anchor:middle;dominant-baseline:middle;pointer-events:none}
+  #pl-me path{fill:var(--ac)}
+  .list{display:grid;gap:6px;margin-top:10px}
+  .it{display:grid;grid-template-columns:52px minmax(0,1fr);gap:10px;align-items:center;text-align:left;background:var(--pn2);border:1px solid transparent;border-radius:9px;padding:5px;cursor:pointer}
+  .it.on{border-color:var(--ac)}
+  .it img{width:52px;height:40px;object-fit:cover;border-radius:4px;background:#000}
+  .it b{display:block;font-weight:600;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .it small{color:var(--mut);font-size:12px}
+  .drop{border:1.5px dashed #4a4b50;border-radius:10px;padding:12px;text-align:center;font-size:14px;color:var(--mut);margin-bottom:12px}
+  .ed{background:var(--pn2);border-radius:12px;padding:12px;margin-top:12px}
+  .ed .row input[type=text],.ed .row input[type=number],.ed select{background:var(--pn)}
+  .ed h4{margin:0 0 10px;font-size:16px;display:flex;justify-content:space-between;gap:8px}
+  .meta{font-size:13px;color:var(--mut);margin:-4px 0 10px}
+  </style>
+  <div class="pbody" data-p="obras">
+    <div class="drop">Arrastra aquí tus imágenes o
+      <label class="btn sm pri" style="display:inline-flex;align-items:center;cursor:pointer">Añadir obras<input id="add" type="file" accept="image/*" multiple hidden></label>
+    </div>
+    <div class="sec">
+      <h3>Planta · arrastra una obra para moverla, toca el suelo para ir allí</h3>
+      <svg id="plan" class="plan"></svg>
+    </div>
+    <div class="acts">
+      <button class="btn sm" id="dist">Repartir en cada pared</button>
+      <button class="btn sm" id="align">Alinear a 1,50 m</button>
+    </div>
+    <div id="ed-empty" class="note" style="margin-top:12px">Selecciona una obra en la planta, en la lista o haciendo clic sobre ella en la sala.</div>
+    <div class="ed" id="ed" hidden>
+      <h4><span id="ed-t">Obra</span><button class="btn sm" id="go">Ir a la obra</button></h4>
+      <p class="meta" id="ed-meta"></p>
+      <div class="row two"><label for="f-title">Título</label><input type="text" id="f-title"></div>
+      <div class="row two"><label for="f-author">Autor</label><input type="text" id="f-author"></div>
+      <div class="row two"><label for="f-year">Año</label><input type="text" id="f-year"></div>
+      <div class="row two"><label for="f-tech">Técnica</label><input type="text" id="f-tech"></div>
+      <div class="row two"><label for="f-wall">Pared</label><select id="f-wall"></select></div>
+      <div class="row"><label for="f-u">Horizontal (m)</label><input type="range" id="f-u" step=".01"><input type="number" id="f-un" step=".05"></div>
+      <div class="row"><label for="f-y">Altura centro (m)</label><input type="range" id="f-y" min=".4" step=".01"><input type="number" id="f-yn" step=".05"></div>
+      <div class="row"><label for="f-w">Ancho (cm)</label><input type="range" id="f-w" min="10" max="600" step="1"><input type="number" id="f-wn" min="5" step="1"></div>
+      <div class="row two"><label for="f-frame">Marco</label><select id="f-frame"></select></div>
+      <div class="row"><label for="f-fw">Ancho marco</label><input type="range" id="f-fw" min="0" max="20" step=".5"><input type="number" id="f-fwn" min="0" step=".5"></div>
+      <div class="row"><label for="f-mat">Paspartú (cm)</label><input type="range" id="f-mat" min="0" max="30" step=".5"><input type="number" id="f-matn" min="0" step=".5"></div>
+      <div class="row two"><label for="f-matc">Color paspartú</label><input type="color" id="f-matc"></div>
+      <label class="chk"><input type="checkbox" id="f-label"> Cartela junto a la obra</label>
+      <label class="chk"><input type="checkbox" id="f-spot"> Foco iluminando la obra</label>
+      <div class="acts" style="margin-top:10px">
+        <button class="btn sm" id="center">Centrar en pared</button>
+        <label class="btn sm" style="display:inline-flex;align-items:center;cursor:pointer">Cambiar imagen<input id="repl" type="file" accept="image/*" hidden></label>
+        <button class="btn sm" id="dup">Duplicar</button>
+        <button class="btn sm warn" id="del">Quitar</button>
+      </div>
+    </div>
+    <div class="list" id="list"></div>
+  </div>
+
+  <div class="pbody" data-p="sala" hidden>
+    <div class="sec"><h3>Nombre</h3><input type="text" id="r-name"></div>
+    <div class="sec"><h3>Medidas (m)</h3>
+      <div class="row"><label for="r-w">Ancho</label><input type="range" id="r-w" min="4" max="40" step=".5"><input type="number" id="r-wn" step=".5"></div>
+      <div class="row"><label for="r-d">Fondo</label><input type="range" id="r-d" min="4" max="40" step=".5"><input type="number" id="r-dn" step=".5"></div>
+      <div class="row"><label for="r-h">Alto</label><input type="range" id="r-h" min="2.6" max="10" step=".1"><input type="number" id="r-hn" step=".1"></div>
+    </div>
+    <div class="sec"><h3>Acabados</h3>
+      <div class="row two"><label for="r-wall">Paredes</label><input type="color" id="r-wall"></div>
+      <div class="sw" id="sw"></div>
+      <div class="row two"><label for="r-floor">Suelo</label><select id="r-floor">
+        <option value="madera">Tarima de roble claro</option><option value="roble">Tarima de nogal</option>
+        <option value="hormigon">Hormigón pulido</option><option value="marmol">Mármol blanco</option><option value="moqueta">Moqueta gris</option></select></div>
+      <div class="row two"><label for="r-ceil">Techo</label><input type="color" id="r-ceil"></div>
+      <label class="chk"><input type="checkbox" id="r-plinth"> Zócalo</label>
+      <label class="chk"><input type="checkbox" id="r-bench"> Bancos</label>
+    </div>
+    <div class="sec"><h3>Panel central exento</h3>
+      <label class="chk"><input type="checkbox" id="r-panel"> Mostrar panel (dos caras para colgar)</label>
+      <div class="row"><label for="r-pl">Longitud</label><input type="range" id="r-pl" min="1.5" max="30" step=".5"><input type="number" id="r-pln" step=".5"></div>
+      <div class="row"><label for="r-ph">Alto</label><input type="range" id="r-ph" min="1.8" max="8" step=".1"><input type="number" id="r-phn" step=".1"></div>
+    </div>
+    <div class="sec"><h3>Luz</h3>
+      <div class="row"><label for="r-light">Sala</label><input type="range" id="r-light" min=".5" max="1.2" step=".01"><input type="number" id="r-lightn" step=".05"></div>
+      <div class="row"><label for="r-artl">Obras</label><input type="range" id="r-artl" min=".6" max="1.15" step=".01"><input type="number" id="r-artln" step=".05"></div>
+      <label class="chk"><input type="checkbox" id="r-spots"> Focos de carril en el techo</label>
+      <label class="chk"><input type="checkbox" id="r-labels"> Cartelas visibles</label>
+    </div>
+  </div>
+
+  <div class="pbody" data-p="archivo" hidden>
+    <div class="sec"><h3>Llevar la sala a otro dispositivo</h3>
+      <p class="note" style="margin:0 0 10px">La sala se guarda sola en este navegador. Para verla en las Quest con lo que has montado en el ordenador, exporta <b>galeria.json</b> y súbelo junto a esta página: al abrirla por primera vez se carga sola, o pulsa «Cargar galeria.json».</p>
+      <div class="acts">
+        <button class="btn sm pri" id="exp">Exportar galeria.json</button>
+        <label class="btn sm" style="display:inline-flex;align-items:center;cursor:pointer">Importar archivo<input id="imp" type="file" accept=".json,application/json" hidden></label>
+        <button class="btn sm" id="srv">Cargar galeria.json</button>
+      </div>
+    </div>
+    <div class="sec"><h3>Calidad</h3>
+      <div class="row two"><label for="r-tex">Imágenes</label><select id="r-tex"><option value="2048">2048 px (Quest 2, ligera)</option><option value="4096">4096 px (Quest 3, máxima)</option></select></div>
+      <div class="row two"><label for="r-xr">Nitidez VR</label><select id="r-xr"><option value="1">Normal</option><option value="1.25">Alta</option><option value="1.5">Muy alta (Quest 3)</option></select></div>
+      <p class="note">El tamaño de imagen se aplica a las obras que añadas a partir de ahora.</p>
+    </div>
+    <div class="sec"><h3>Empezar de nuevo</h3>
+      <div class="acts"><button class="btn sm" id="demo">Cargar sala de ejemplo</button><button class="btn sm warn" id="wipe">Vaciar la sala</button></div>
+    </div>
+  </div>
+</aside>
+
+<style>
+#help{position:fixed;inset:0;background:rgba(8,8,9,.72);display:grid;place-items:center;padding:16px;z-index:5}
+#help[hidden]{display:none}
+.hcard{background:var(--pn);border:1px solid var(--line);border-radius:16px;max-width:760px;width:100%;max-height:90vh;overflow:auto;padding:24px 26px}
+.hcard h2{margin:0 0 4px;font-size:26px;line-height:1.1}
+.hgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:18px;margin:18px 0}
+.hgrid h3{font-size:15px;margin:0 0 6px;color:var(--ac)}
+.hgrid ul{margin:0;padding-left:18px;font-size:14px;color:#d6d4ce}
+kbd{background:var(--pn2);border:1px solid var(--line);border-radius:5px;padding:0 5px;font-size:12px}
+#toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:#f2f0ea;color:#151515;padding:10px 16px;border-radius:10px;font-weight:500;opacity:0;pointer-events:none;transition:opacity .2s;max-width:90vw;z-index:9}
+#toast.on{opacity:1}
+#loading{position:fixed;inset:0;display:grid;place-items:center;background:var(--bg);z-index:8;color:var(--mut)}
+</style>
+<div id="help" hidden>
+  <div class="hcard" role="dialog" aria-label="Ayuda">
+    <h2>Cómo usar la sala</h2>
+    <p class="note">Monta la exposición en el panel «Montaje» (ordenador o navegador de las Quest) y luego entra en VR para recorrerla.</p>
+    <div class="hgrid">
+      <div><h3>En el ordenador</h3><ul>
+        <li>Arrastra con el ratón para mirar</li><li><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> o flechas para caminar, <kbd>Mayús</kbd> más rápido</li>
+        <li>Clic en un cuadro: seleccionarlo · doble clic: ir delante</li></ul></div>
+      <div><h3>Con las Meta Quest</h3><ul>
+        <li>Stick izquierdo: caminar</li><li>Stick derecho: girar 30°</li>
+        <li>Gatillo apuntando al suelo: teletransporte</li><li>Gatillo apuntando a un cuadro: colocarte delante a buena distancia</li>
+        <li>Con las manos: pellizco = gatillo</li></ul></div>
+      <div><h3>Preparar las imágenes</h3><ul>
+        <li>JPG o PNG, lado largo de 2.000 a 4.000 px</li><li>Recorta el marco o el fondo de la foto: solo la obra</li>
+        <li>El nombre del archivo pasa a ser el título; luego pon el ancho real en cm</li></ul></div>
+    </div>
+    <button class="btn pri" id="help-x">Entendido</button>
+  </div>
+</div>
+<div id="toast" role="status"></div>
+<div id="loading">Preparando la sala…</div>
+
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { XRControllerModelFactory } from 'three/addons/webxr/XRControllerModelFactory.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+{
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const V3=THREE.Vector3, UP=new V3(0,1,0);
+const uid=()=>Math.random().toString(36).slice(2,10);
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let toastT;function toast(m,ms=2600){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('on'),ms)}
+
+/* ---------- almacenamiento local (IndexedDB) ---------- */
+const mem={kv:{},img:{}};
+const DB={db:null,
+  open(){return new Promise(res=>{try{const r=indexedDB.open('sala-vr',1);r.onupgradeneeded=()=>{r.result.createObjectStore('kv');r.result.createObjectStore('img')};r.onsuccess=()=>{this.db=r.result;res(true)};r.onerror=()=>res(false)}catch(e){res(false)}})},
+  op(st,mode,fn){return new Promise((res)=>{if(!this.db)return res(null);try{const tx=this.db.transaction(st,mode);const rq=fn(tx.objectStore(st));tx.oncomplete=()=>res(rq?rq.result:null);tx.onerror=()=>res(null)}catch(e){res(null)}})},
+  async get(st,k){const v=await this.op(st,'readonly',s=>s.get(k));return v??mem[st][k]??null},
+  put(st,k,v){mem[st][k]=v;return this.op(st,'readwrite',s=>s.put(v,k))},
+  clear(st){mem[st]={};return this.op(st,'readwrite',s=>s.clear())}
+};
+
+/* ---------- estado ---------- */
+const ROOM0={w:14,d:10,h:4.2,wall:'#f1efea',floor:'madera',ceil:'#f7f6f3',panel:true,panelLen:6,panelH:3.2,bench:true,plinth:true,light:1,artLight:1,spots:true,labels:true,texMax:4096,xrScale:1};
+let S={name:'Mi sala',room:{...ROOM0},art:[]};
+let selId=null;
+const FRAMES={
+  ninguno:{name:'Sin marco (lienzo)',fw:0,depth:0,color:'#eeebe4'},
+  negro:{name:'Galería negro',fw:2.5,depth:3.5,color:'#1c1c1c',rough:.55,metal:0,recess:1},
+  blanco:{name:'Galería blanco',fw:2.5,depth:3.5,color:'#f3f2ee',rough:.6,metal:0,recess:1},
+  roble:{name:'Roble natural',fw:4,depth:4,color:'#c79d6e',wood:1,rough:.7,metal:0,recess:1.5},
+  nogal:{name:'Nogal',fw:5,depth:4.5,color:'#5e3d26',wood:1,rough:.6,metal:0,recess:1.5},
+  dorado:{name:'Dorado clásico',fw:9,depth:6,color:'#d3a94e',rough:.32,metal:1,lip:2,lipColor:'#8c6a28',recess:3},
+  plata:{name:'Plata',fw:6,depth:4.5,color:'#d2d5d7',rough:.28,metal:1,lip:1.2,lipColor:'#8d9093',recess:2},
+  flotante:{name:'Caja flotante',fw:1.2,depth:4.5,color:'#202020',rough:.5,metal:0,gap:1.2,recess:.5}
+};
+const byId=id=>S.art.find(a=>a.id===id);
+let saveT;function save(){clearTimeout(saveT);saveT=setTimeout(()=>DB.put('kv','state',JSON.parse(JSON.stringify(S))),400)}
+
+/* ---------- three ---------- */
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.setSize(innerWidth,innerHeight);
+renderer.xr.enabled=true;renderer.xr.setReferenceSpaceType('local-floor');
+$('#stage').appendChild(renderer.domElement);
+const scene=new THREE.Scene();scene.background=new THREE.Color('#0c0c0d');
+const camera=new THREE.PerspectiveCamera(68,innerWidth/innerHeight,.05,120);
+const dolly=new THREE.Group();dolly.add(camera);scene.add(dolly);camera.position.set(0,1.6,0);
+const pmrem=new THREE.PMREMGenerator(renderer);scene.environment=pmrem.fromScene(new RoomEnvironment(),.04).texture;
+scene.add(new THREE.HemisphereLight(0xffffff,0x8a857c,1.2));
+const maxAniso=renderer.capabilities.getMaxAnisotropy();
+const roomG=new THREE.Group(),artG=new THREE.Group();scene.add(roomG,artG);
+let floorMesh=null;
+
+function walls(){
+  const r=S.room,W=r.w/2,D=r.d/2,o={
+    N:{c:new V3(0,0,-D),n:new V3(0,0,1),r:new V3(1,0,0),len:r.w,h:r.h,name:'Fondo (norte)',shade:1},
+    E:{c:new V3(W,0,0),n:new V3(-1,0,0),r:new V3(0,0,1),len:r.d,h:r.h,name:'Derecha (este)',shade:.93},
+    O:{c:new V3(-W,0,0),n:new V3(1,0,0),r:new V3(0,0,-1),len:r.d,h:r.h,name:'Izquierda (oeste)',shade:.95},
+    S:{c:new V3(0,0,D),n:new V3(0,0,-1),r:new V3(-1,0,0),len:r.w,h:r.h,name:'Entrada (sur)',shade:.97}};
+  if(r.panel){o.P1={c:new V3(0,0,.1),n:new V3(0,0,1),r:new V3(1,0,0),len:r.panelLen,h:r.panelH,name:'Panel · cara sur',shade:.98,panel:1};
+    o.P2={c:new V3(0,0,-.1),n:new V3(0,0,-1),r:new V3(-1,0,0),len:r.panelLen,h:r.panelH,name:'Panel · cara norte',shade:.91,panel:1}}
+  return o;
+}
+const basis=(w)=>new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(w.r,UP,w.n));
+
+/* ---------- texturas procedurales ---------- */
+const TC={};
+function cv(w,h){const c=document.createElement('canvas');c.width=w;c.height=h;return[c,c.getContext('2d')]}
+function rng(s){return()=>(s=(s*16807)%2147483647,(s-1)/2147483646)}
+function grain(x,w,h,amt){const d=x.getImageData(0,0,w,h),p=d.data;for(let i=0;i<p.length;i+=4){const n=(Math.random()-.5)*amt;p[i]+=n;p[i+1]+=n;p[i+2]+=n}x.putImageData(d,0,0)}
+function ctex(c,srgb=true){const t=new THREE.CanvasTexture(c);if(srgb)t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=maxAniso;return t}
+function floorTex(kind){
+  if(TC['f'+kind])return TC['f'+kind];
+  const[c,x]=cv(1024,1024),R=rng(11);let rep=2;
+  if(kind==='madera'||kind==='roble'){
+    const pal=kind==='madera'?['#c6a379','#c09c6f','#caa880','#bd986a','#c4a075']:['#5a3b26','#61412c','#553824','#654530','#5c3d29'];
+    const rows=8,ph=128;
+    for(let i=0;i<rows;i++){let xo=-R()*500;while(xo<1024){const len=360+R()*520;x.save();x.beginPath();x.rect(xo,i*ph,len,ph);x.clip();
+      x.fillStyle=pal[Math.floor(R()*pal.length)];x.fillRect(xo,i*ph,len,ph);x.globalAlpha=.09;
+      for(let k=0;k<18;k++){x.strokeStyle=R()<.5?'#000':'#fff';x.lineWidth=.6+R()*2.2;x.beginPath();const yy=i*ph+R()*ph;x.moveTo(xo,yy);x.bezierCurveTo(xo+len*.3,yy+(R()-.5)*14,xo+len*.6,yy+(R()-.5)*14,xo+len,yy+(R()-.5)*10);x.stroke()}
+      x.restore();x.fillStyle='rgba(0,0,0,.28)';x.fillRect(xo,i*ph,2,ph);xo+=len}
+      x.fillStyle='rgba(0,0,0,.3)';x.fillRect(0,i*ph,1024,2)}
+    grain(x,1024,1024,10);rep=1.6;
+  }else if(kind==='hormigon'){
+    x.fillStyle='#a3a19c';x.fillRect(0,0,1024,1024);
+    for(let i=0;i<160;i++){const px=R()*1024,py=R()*1024,rr=30+R()*160,g=x.createRadialGradient(px,py,0,px,py,rr);const l=R()<.5;g.addColorStop(0,l?'rgba(255,255,255,.07)':'rgba(0,0,0,.07)');g.addColorStop(1,'rgba(0,0,0,0)');x.fillStyle=g;x.fillRect(px-rr,py-rr,rr*2,rr*2)}
+    grain(x,1024,1024,16);rep=5;
+  }else if(kind==='marmol'){
+    x.fillStyle='#ecebe7';x.fillRect(0,0,1024,1024);
+    for(let v=0;v<14;v++){let px=R()*1024,py=R()*1024,a=R()*Math.PI*2;x.strokeStyle=`rgba(90,90,95,${.08+R()*.18})`;x.lineWidth=.5+R()*2.5;x.beginPath();x.moveTo(px,py);
+      for(let s=0;s<90;s++){a+=(R()-.5)*.5;px+=Math.cos(a)*14;py+=Math.sin(a)*14;x.lineTo(px,py)}x.stroke()}
+    grain(x,1024,1024,6);rep=3;
+  }else{x.fillStyle='#5e6167';x.fillRect(0,0,1024,1024);grain(x,1024,1024,34);rep=1.2}
+  const t=ctex(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;return TC['f'+kind]={t,rep};
+}
+function wallTex(){if(TC.wall)return TC.wall;const[c,x]=cv(512,512);
+  x.fillStyle='#fff';x.fillRect(0,0,512,512);
+  let g=x.createLinearGradient(0,0,0,512);g.addColorStop(0,'rgba(0,0,0,.06)');g.addColorStop(.25,'rgba(0,0,0,0)');g.addColorStop(.8,'rgba(0,0,0,.02)');g.addColorStop(1,'rgba(0,0,0,.13)');x.fillStyle=g;x.fillRect(0,0,512,512);
+  for(const s of[0,1]){g=x.createLinearGradient(s?512:0,0,s?492:20,0);g.addColorStop(0,'rgba(0,0,0,.1)');g.addColorStop(1,'rgba(0,0,0,0)');x.fillStyle=g;x.fillRect(s?492:0,0,20,512)}
+  return TC.wall=ctex(c)}
+function woodTex(vert){const k='w'+vert;if(TC[k])return TC[k];const[c,x]=cv(512,64);x.fillStyle='#fff';x.fillRect(0,0,512,64);
+  for(let i=0;i<40;i++){x.strokeStyle=`rgba(0,0,0,${.05+Math.random()*.1})`;x.lineWidth=.5+Math.random()*1.5;x.beginPath();const y=Math.random()*64;x.moveTo(0,y);x.bezierCurveTo(170,y+(Math.random()-.5)*8,340,y+(Math.random()-.5)*8,512,y+(Math.random()-.5)*6);x.stroke()}
+  const t=ctex(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;if(vert){t.center.set(.5,.5);t.rotation=Math.PI/2}return TC[k]=t}
+function glowTex(){if(TC.glow)return TC.glow;const[c,x]=cv(256,256),g=x.createRadialGradient(128,118,0,128,128,128);
+  g.addColorStop(0,'rgba(255,246,228,1)');g.addColorStop(.45,'rgba(255,244,224,.55)');g.addColorStop(1,'rgba(255,240,220,0)');x.fillStyle=g;x.fillRect(0,0,256,256);return TC.glow=ctex(c)}
+function shadowTex(){if(TC.sh)return TC.sh;const[c,x]=cv(256,256);x.filter='blur(14px)';x.fillStyle='rgba(0,0,0,.6)';x.fillRect(40,40,176,176);return TC.sh=ctex(c)}
+
+/* ---------- materiales compartidos ---------- */
+const MC={};
+function frameMat(key,F,vert,lip){const k=key+(vert?'v':'')+(lip?'l':'');if(MC[k])return MC[k];
+  return MC[k]=new THREE.MeshStandardMaterial({color:lip?F.lipColor:F.color,roughness:F.rough??.6,metalness:F.metal??0,map:F.wood?woodTex(vert):null,envMapIntensity:F.metal?1.1:.6})}
+const darkMat=new THREE.MeshStandardMaterial({color:'#1d1d1f',roughness:.5,metalness:.4});
+
+/* ---------- sala ---------- */
+function disposeTree(g){g.traverse(o=>{if(o.geometry)o.geometry.dispose();if(o.userData.own){(Array.isArray(o.material)?o.material:[o.material]).forEach(m=>{if(m.userData.ownMap)m.map?.dispose();m.dispose()})}})}
+function buildRoom(){
+  disposeTree(roomG);roomG.clear();
+  const r=S.room,L=r.light,wc=new THREE.Color(r.wall),W=walls();
+  const add=(geo,mat,own=true)=>{const m=new THREE.Mesh(geo,mat);m.userData.own=own;roomG.add(m);return m};
+  // suelo
+  const ft=floorTex(r.floor);ft.t.repeat.set(r.w/ft.rep,r.d/ft.rep);
+  floorMesh=add(new THREE.PlaneGeometry(r.w,r.d),new THREE.MeshBasicMaterial({map:ft.t,color:new THREE.Color().setScalar(.92*L)}));
+  floorMesh.rotation.x=-Math.PI/2;floorMesh.userData.floor=1;
+  // techo y luminarias
+  const ce=add(new THREE.PlaneGeometry(r.w,r.d),new THREE.MeshBasicMaterial({color:new THREE.Color(r.ceil).multiplyScalar(.9*L)}));ce.rotation.x=Math.PI/2;ce.position.y=r.h;
+  const lm=new THREE.MeshBasicMaterial({color:'#fffaf0'});const nl=Math.max(1,Math.floor(r.d/2.4));
+  for(let i=0;i<nl;i++){const p=add(new THREE.PlaneGeometry(Math.max(1,r.w-3),.16),lm,i===0);p.rotation.x=Math.PI/2;p.position.set(0,r.h-.004,-r.d/2+(i+.5)*r.d/nl)}
+  // paredes
+  for(const[k,w]of Object.entries(W)){
+    const col=wc.clone().multiplyScalar(w.shade*L);
+    if(w.panel){if(k==='P2')continue;const b=add(new THREE.BoxGeometry(r.panelLen,r.panelH,.2),[1,1,1,1,.98,.91].map(s=>new THREE.MeshBasicMaterial({color:wc.clone().multiplyScalar(s*.94*L),map:wallTex()})));b.position.y=r.panelH/2;continue}
+    const m=add(new THREE.PlaneGeometry(w.len,w.h),new THREE.MeshBasicMaterial({color:col,map:wallTex()}));
+    m.quaternion.copy(basis(w));m.position.copy(w.c).addScaledVector(UP,w.h/2);
+    if(r.plinth){const z=add(new THREE.BoxGeometry(w.len,.09,.016),new THREE.MeshBasicMaterial({color:wc.clone().multiplyScalar(w.shade*.8*L)}));z.quaternion.copy(basis(w));z.position.copy(w.c).addScaledVector(w.n,.008).addScaledVector(UP,.045)}
+    if(r.spots&&w.len>2.4){const rl=add(new THREE.BoxGeometry(w.len-2,.03,.04),darkMat,false);rl.quaternion.copy(basis(w));rl.position.copy(w.c).addScaledVector(w.n,1).addScaledVector(UP,r.h-.03)}
+  }
+  if(r.panel&&r.spots)for(const s of[1,-1]){const rl=add(new THREE.BoxGeometry(Math.max(.5,r.panelLen-.6),.03,.04),darkMat,false);rl.position.set(0,r.h-.03,s*1.1)}
+  // bancos
+  if(r.bench){const pos=r.panel?[[0,Math.min(r.d/2-1.8,2.6)],[0,-Math.min(r.d/2-1.8,2.6)]]:[[0,0]];
+    const seat=new THREE.MeshStandardMaterial({color:'#b08a60',map:woodTex(0),roughness:.65});
+    for(const[x,z]of pos){if(Math.abs(z)<.9&&r.panel)continue;const s=add(new THREE.BoxGeometry(1.8,.07,.48),seat);s.position.set(x,.44,z);
+      for(const dx of[-.75,.75]){const l=add(new THREE.BoxGeometry(.06,.41,.42),darkMat,false);l.position.set(x+dx,.205,z)}}}
+}
+
+/* ---------- imágenes ---------- */
+const imgInfo={};
+function loadImg(url){return new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=rej;i.src=url})}
+async function loadImage(id){
+  if(imgInfo[id])return imgInfo[id];
+  const blob=await DB.get('img',id);if(!blob)return null;
+  const img=await loadImg(URL.createObjectURL(blob));
+  const tex=new THREE.Texture(img);tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=maxAniso;tex.needsUpdate=true;
+  const k=Math.min(1,110/Math.max(img.naturalWidth,img.naturalHeight)),[c,x]=cv(Math.round(img.naturalWidth*k)||1,Math.round(img.naturalHeight*k)||1);
+  x.drawImage(img,0,0,c.width,c.height);
+  return imgInfo[id]={tex,aspect:img.naturalWidth/img.naturalHeight,px:[img.naturalWidth,img.naturalHeight],thumb:c.toDataURL('image/jpeg',.8)};
+}
+async function prepImage(file){
+  const url=URL.createObjectURL(file),img=await loadImg(url),max=+S.room.texMax||4096;
+  const k=Math.min(1,max/Math.max(img.naturalWidth,img.naturalHeight));
+  if(k===1&&file.size<8e6&&/jpe?g|png|webp/.test(file.type)){URL.revokeObjectURL(url);return file}
+  const[c,x]=cv(Math.round(img.naturalWidth*k),Math.round(img.naturalHeight*k));x.drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(url);
+  return await new Promise(r=>c.toBlob(r,'image/jpeg',.92));
+}
+function forgetImage(id){if(imgInfo[id]){imgInfo[id].tex.dispose();delete imgInfo[id]}}
+
+/* ---------- obras ---------- */
+const artObjs={};
+function dims(a){const F=FRAMES[a.frame]||FRAMES.negro,asp=imgInfo[a.img]?.aspect||1,w=a.w/100,h=w/asp,m=(a.mat||0)/100,fw=F.fw?(a.fw??F.fw)/100:0,g=(F.gap||0)/100;
+  return{F,w,h,m,fw,g,bw:w+2*m,bh:h+2*m,ow:w+2*m+2*(fw+g),oh:h+2*m+2*(fw+g)}}
+function labelTex(a){const[c,x]=cv(1024,512);x.fillStyle='#fbfaf6';x.fillRect(0,0,1024,512);x.fillStyle='#1b1b1b';
+  const wrap=(t,y,font,lh,max)=>{x.font=font;const ws=String(t||'').split(/\s+/);let line='',n=0;for(const w of ws){const tt=line?line+' '+w:w;if(x.measureText(tt).width>900&&line){x.fillText(line,62,y);y+=lh;line=w;if(++n>=max-1)break}else line=tt}if(line)x.fillText(line,62,y);return y+lh};
+  let y=110;y=wrap(a.author||'',y,'500 50px Archivo, Helvetica, Arial, sans-serif',62,2);y=wrap(a.title||'Sin título',y+8,'italic 600 60px Archivo, Helvetica, Arial, sans-serif',70,2);
+  x.fillStyle='#6a6862';wrap([a.year,a.tech].filter(Boolean).join(' · '),y+10,'400 42px Archivo, Helvetica, Arial, sans-serif',52,2);
+  return ctex(c)}
+const noRay=o=>{o.raycast=()=>{}};
+async function buildArt(a){
+  const old=a&&artObjs[a.id];if(old){disposeTree(old);artG.remove(old);delete artObjs[a.id]}
+  if(!a||!byId(a.id))return;
+  const W=walls(),wl=W[a.wall];if(!wl)return;
+  const info=await loadImage(a.img);
+  const{F,w,h,m,fw,g,bw,bh,ow,oh}=dims(a),fd=F.depth/100,r=S.room,key=a.frame in FRAMES?a.frame:'negro';
+  const G=new THREE.Group();G.userData.artId=a.id;
+  const mk=(geo,mat,own)=>{const o=new THREE.Mesh(geo,mat);o.userData.own=own;G.add(o);return o};
+  const zf=fw?Math.max(.006,fd-(F.recess||1)/100):.03;
+  const bright=clamp((a.spot&&r.spots?1:.88)*r.artLight,.3,1.2);
+  const imgMat=new THREE.MeshBasicMaterial({map:info?.tex||null,color:info?new THREE.Color().setScalar(bright):'#777'});
+  // sombra y halo del foco sobre la pared
+  const sh=mk(new THREE.PlaneGeometry(ow*1.32+.06,oh*1.32+.06),new THREE.MeshBasicMaterial({map:shadowTex(),transparent:true,depthWrite:false,opacity:fw||!m?.55:.35}),true);sh.position.set(.01,-.02,.0008);noRay(sh);
+  if(a.spot&&r.spots){const gl=mk(new THREE.PlaneGeometry(ow*1.5+.7,oh*1.45+.8),new THREE.MeshBasicMaterial({map:glowTex(),transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,opacity:.22*r.light}),true);gl.position.set(0,.08,.0004);noRay(gl)}
+  // soporte (lienzo o cartón) + imagen
+  const sideMat=new THREE.MeshBasicMaterial({color:fw?'#2a2a2a':'#e8e5de'});
+  if(m>0){
+    const matM=new THREE.MeshBasicMaterial({color:new THREE.Color(a.matColor||'#fbfaf6').multiplyScalar(bright*.96)});
+    const b=mk(new THREE.BoxGeometry(bw,bh,zf),[sideMat,sideMat,sideMat,sideMat,matM,sideMat],true);b.position.z=zf/2;
+    const bev=mk(new THREE.PlaneGeometry(w+.008,h+.008),new THREE.MeshBasicMaterial({color:new THREE.Color(a.matColor||'#fbfaf6').lerp(new THREE.Color('#fff'),.6)}),true);bev.position.z=zf+.0004;
+    const ln=mk(new THREE.PlaneGeometry(w+.002,h+.002),new THREE.MeshBasicMaterial({color:'#8d8a84'}),true);ln.position.z=zf+.0006;
+    const im=mk(new THREE.PlaneGeometry(w,h),imgMat,true);im.position.z=zf+.0008;
+  }else{const b=mk(new THREE.BoxGeometry(bw,bh,zf),[sideMat,sideMat,sideMat,sideMat,imgMat,sideMat],true);b.position.z=zf/2}
+  // marco
+  if(fw>0){
+    const lip=(F.lip||0)/100,iw=bw+2*g,ih=bh+2*g,mw=fw-lip;
+    const bar=(sx,sy,x,y,d,vert,isLip)=>{const o=mk(new THREE.BoxGeometry(sx,sy,d),frameMat(key,F,vert,isLip),false);o.position.set(x,y,d/2)};
+    const ring=(inW,inH,wd,d,isLip)=>{const oW=inW+2*wd;bar(oW,wd,0,inH/2+wd/2,d,0,isLip);bar(oW,wd,0,-inH/2-wd/2,d,0,isLip);bar(wd,inH,inW/2+wd/2,0,d,1,isLip);bar(wd,inH,-inW/2-wd/2,0,d,1,isLip)};
+    if(lip>0){ring(iw,ih,lip,fd*.78,true);ring(iw+2*lip,ih+2*lip,mw,fd,false)}else ring(iw,ih,fw,fd,false);
+    if(g>0){const bk=mk(new THREE.PlaneGeometry(iw,ih),new THREE.MeshBasicMaterial({color:'#111'}),true);bk.position.z=.001}
+  }
+  // cartela
+  if(a.label&&r.labels){const lt=labelTex(a),lm=new THREE.MeshBasicMaterial({map:lt,color:new THREE.Color().setScalar(clamp(r.light,.6,1))});lm.userData.ownMap=1;
+    const sm=new THREE.MeshBasicMaterial({color:'#dcd9d2'});
+    const lb=mk(new THREE.BoxGeometry(.2,.1,.006),[sm,sm,sm,sm,lm,sm],true);
+    const ly=clamp(Math.min(1.42,a.y-oh/2+.05),.8,r.h-.3);lb.position.set(ow/2+.14+.1,ly-a.y,.003)}
+  // selección
+  const ol=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.PlaneGeometry(ow+.06,oh+.06)),new THREE.LineBasicMaterial({color:'#e2552c'}));ol.userData.own=1;ol.position.z=Math.max(fd,zf)+.012;noRay(ol);G.add(ol);G.userData.ol=ol;
+  // colocar
+  G.quaternion.copy(basis(wl));G.position.copy(wl.c).addScaledVector(wl.r,a.u).addScaledVector(UP,a.y).addScaledVector(wl.n,.002);
+  // foco en carril
+  if(a.spot&&r.spots){const fx=new THREE.Group(),cyl=new THREE.Mesh(new THREE.CylinderGeometry(.034,.045,.17,16),darkMat);cyl.userData.own=0;cyl.rotation.x=Math.PI/2;fx.add(cyl);
+    const lens=new THREE.Mesh(new THREE.CircleGeometry(.03,16),new THREE.MeshBasicMaterial({color:'#fff6df'}));lens.position.z=.086;lens.userData.own=1;fx.add(lens);
+    const st=new THREE.Mesh(new THREE.CylinderGeometry(.008,.008,.09),darkMat);st.position.set(0,.06,0);st.userData.own=0;
+    G.add(fx);fx.position.set(0,(r.h-.14)-a.y,wl.panel?1.1-.1:1);fx.traverse(noRay);
+    G.updateMatrixWorld(true);fx.lookAt(G.localToWorld(new V3(0,0,0)));const stw=fx.localToWorld(new V3());fx.add(st);st.position.copy(fx.worldToLocal(stw.clone().add(new V3(0,.07,0))));st.quaternion.copy(fx.getWorldQuaternion(new THREE.Quaternion()).invert());}
+  artG.add(G);artObjs[a.id]=G;updateOutline();
+}
+async function buildAllArt(){for(const id of Object.keys(artObjs)){disposeTree(artObjs[id]);artG.remove(artObjs[id]);delete artObjs[id]}for(const a of S.art)await buildArt(a)}
+function updateOutline(){const show=!renderer.xr.isPresenting&&!$('#panel').classList.contains('off');for(const[id,g]of Object.entries(artObjs))g.userData.ol.visible=show&&id===selId}
+
+/* ---------- reconstrucción diferida ---------- */
+const dirty=new Set();let roomDirty=false,queued=false;
+function markArt(id){dirty.add(id);queue()}function markRoom(){roomDirty=true;queue()}
+function queue(){if(queued)return;queued=true;requestAnimationFrame(async()=>{queued=false;
+  if(roomDirty){roomDirty=false;dirty.clear();fitArt();buildRoom();await buildAllArt()}else{for(const id of[...dirty]){dirty.delete(id);await buildArt(byId(id))}}
+  renderPlan();save()})}
+
+/* ---------- colocación ---------- */
+function fitArt(){const W=walls();for(const a of S.art){if(!W[a.wall]){a.wall='N';autoPlace(a)}const wl=W[a.wall],d=dims(a),lim=Math.max(0,wl.len/2-d.ow/2);a.u=clamp(a.u,-lim,lim);a.y=clamp(a.y,Math.min(d.oh/2+.05,wl.h/2),Math.max(wl.h-d.oh/2-.05,wl.h/2))}}
+function autoPlace(a){const W=walls(),d=dims(a);
+  for(const k of['N','E','O','P1','P2','S']){const wl=W[k];if(!wl)continue;const on=S.art.filter(b=>b!==a&&b.wall===k);
+    const right=on.length?Math.max(...on.map(b=>b.u+dims(b).ow/2)):-wl.len/2+.3;const u=right+.6+d.ow/2;
+    if(u+d.ow/2<=wl.len/2-.3){a.wall=k;a.u=u;return}}
+  a.wall='N';a.u=0}
+function distribute(){const W=walls();for(const[k,wl]of Object.entries(W)){const on=S.art.filter(a=>a.wall===k).sort((p,q)=>p.u-q.u);if(!on.length)continue;
+  const ws=on.map(a=>dims(a).ow+(a.label&&S.room.labels?.45:0)),tot=ws.reduce((s,v)=>s+v,0),gap=Math.max(.15,(wl.len-tot)/(on.length+1));let x=-wl.len/2+gap;
+  on.forEach((a,i)=>{const lab=a.label&&S.room.labels?.45:0;a.u=x+(ws[i]-lab)/2;x+=ws[i]+gap});}
+  fitArt();markRoom();toast('Obras repartidas por igual en cada pared')}
+
+/* ---------- obras de ejemplo ---------- */
+function demoPaint(i){const[c,x]=cv(1400,i%3===0?1050:i%3===1?1750:1400),W=c.width,H=c.height,R=rng(97+i*31);
+  const P=[['#7d1f1b','#c9462c','#e7a55f'],['#ece5d6','#1f3f68','#d64f2a','#e9b949'],['#f0c9a0','#e1865a','#6d7f5e','#3b4a3a'],['#efe9dc','#2d2d2d','#b33a3a','#3c6e8f','#e3b23c'],['#0f1d33','#22426b','#e6d9b8'],['#eae2cf','#141414'],['#203a43','#2c5364','#f7e7c4']][i%7];
+  x.fillStyle=P[0];x.fillRect(0,0,W,H);
+  if(i%7===0){for(let k=0;k<2;k++){x.fillStyle=P[k+1];x.globalAlpha=.85;x.filter='blur(6px)';x.fillRect(W*.1,H*(.08+k*.48),W*.8,H*.4)}x.filter='none';x.globalAlpha=1}
+  else if(i%7===1){for(let k=7;k>0;k--){x.fillStyle=P[k%4];x.beginPath();x.arc(W*.5,H*.42,k*W*.06,0,7);x.fill()}x.fillStyle=P[1];x.fillRect(0,H*.8,W,H*.2)}
+  else if(i%7===2){const g=x.createLinearGradient(0,0,0,H);g.addColorStop(0,'#f6dcb6');g.addColorStop(.6,P[1]);x.fillStyle=g;x.fillRect(0,0,W,H);x.fillStyle='#fff3d6';x.beginPath();x.arc(W*.68,H*.35,W*.09,0,7);x.fill();
+    for(let l=0;l<4;l++){x.fillStyle=['#b06a4a','#8a6b4e',P[2],P[3]][l];x.beginPath();x.moveTo(0,H);let y=H*(.5+l*.11);x.lineTo(0,y);for(let s=0;s<=10;s++)x.lineTo(W*s/10,y+Math.sin(s*1.3+l*2)*H*.04+(R()-.5)*H*.03);x.lineTo(W,H);x.fill()}}
+  else if(i%7===3){let px=0;while(px<W){const w=30+R()*170;x.fillStyle=P[Math.floor(R()*P.length)];x.fillRect(px,0,w,H);px+=w+6}}
+  else if(i%7===4){const g=x.createLinearGradient(0,0,0,H);g.addColorStop(0,P[0]);g.addColorStop(.55,P[1]);g.addColorStop(.56,'#0b1424');g.addColorStop(1,'#1a2c48');x.fillStyle=g;x.fillRect(0,0,W,H);
+    x.fillStyle=P[2];x.beginPath();x.arc(W*.3,H*.28,W*.07,0,7);x.fill();x.globalAlpha=.5;for(let k=0;k<40;k++){x.fillRect(W*.3-W*(.02+R()*.08),H*(.58+k*.01),W*(.04+R()*.16),2)}x.globalAlpha=1}
+  else if(i%7===5){x.strokeStyle=P[1];x.lineCap='round';for(let k=0;k<9;k++){x.lineWidth=6+R()*40;x.globalAlpha=.75+R()*.25;x.beginPath();const sx=R()*W,sy=R()*H;x.moveTo(sx,sy);x.bezierCurveTo(R()*W,R()*H,R()*W,R()*H,R()*W,R()*H);x.stroke()}x.globalAlpha=1;x.fillStyle='#b5302a';x.fillRect(W*.78,H*.84,W*.06,W*.06)}
+  else{for(let k=0;k<26;k++){x.fillStyle=P[k%3];x.globalAlpha=.7;x.beginPath();x.moveTo(R()*W,R()*H);x.lineTo(R()*W,R()*H);x.lineTo(R()*W,R()*H);x.fill()}x.globalAlpha=1}
+  grain(x,W,H,14);return new Promise(r=>c.toBlob(r,'image/jpeg',.9))}
+async function makeDemo(){
+  const T=[['Campo rojo','Óleo sobre lienzo',120,'ninguno','N',-3.6],['Órbitas','Acrílico sobre tabla',70,'blanco','N',0,8],['Colinas de tarde','Óleo sobre lienzo',110,'dorado','N',3.6],['Franjas','Acrílico sobre lienzo',140,'flotante','E',0],['Marea nocturna','Óleo sobre tabla',90,'nogal','O',-1.5],['Trazo','Tinta sobre papel',60,'roble','P1',0,10],['Fragmentos','Técnica mixta',100,'negro','P2',0]];
+  S.art=[];for(let i=0;i<T.length;i++){const id='demo-'+i;await DB.put('img',id,await demoPaint(i));forgetImage(id);
+    const[t,tech,w,frame,wall,u,mat]=T[i];S.art.push({id:uid(),img:id,title:t,author:'Obra de ejemplo',year:'2026',tech,wall,u,y:1.5,w,frame,fw:FRAMES[frame].fw,mat:mat||0,matColor:'#fbfaf6',label:true,spot:true})}
+}
+
+/* ---------- jugador ---------- */
+let yaw=0,pitch=0,anim=null;const keys={};
+function headWorld(){const v=new V3();camera.getWorldPosition(v);return v}
+function placePlayer(x,z,yw){yaw=yw;pitch=0;dolly.rotation.y=yaw;camera.rotation.set(0,0,0);dolly.position.set(x,0,z)}
+function headLocalYaw(){const v=new V3(0,0,-1).applyQuaternion(camera.quaternion);return renderer.xr.isPresenting?Math.atan2(-v.x,-v.z):0}
+function goTo(target,faceYaw,instant){
+  const ry=faceYaw-headLocalYaw(),off=new V3(camera.position.x,0,camera.position.z).applyAxisAngle(UP,ry);
+  const to=new V3(target.x-off.x,0,target.z-off.z);
+  if(instant||renderer.xr.isPresenting){dolly.position.copy(to);dolly.rotation.y=yaw=ry;return}
+  let dy=ry-yaw;dy=Math.atan2(Math.sin(dy),Math.cos(dy));anim={p0:dolly.position.clone(),p1:to,y0:yaw,y1:yaw+dy,pt0:pitch,t:0};
+}
+function goToArt(a){const wl=walls()[a.wall];if(!wl)return;const d=dims(a),dist=clamp(Math.max(d.ow,d.oh)*1.25+.4,1.1,Math.min(5,S.room.d-.8));
+  const t=wl.c.clone().addScaledVector(wl.r,a.u).addScaledVector(wl.n,dist);goTo(t,Math.atan2(wl.n.x,wl.n.z))}
+function clampPlayer(){dolly.updateMatrixWorld(true);const h=headWorld(),r=S.room,m=.35;let x=clamp(h.x,-r.w/2+m,r.w/2-m),z=clamp(h.z,-r.d/2+m,r.d/2-m);
+  if(r.panel){const hx=r.panelLen/2+m,hz=.1+m;if(Math.abs(x)<hx&&Math.abs(z)<hz){if(hx-Math.abs(x)<hz-Math.abs(z))x=Math.sign(x||1)*hx;else z=Math.sign(z||1)*hz}}
+  dolly.position.x+=x-h.x;dolly.position.z+=z-h.z}
+function rotateAroundHead(a){dolly.updateMatrixWorld(true);const h=headWorld();dolly.rotation.y=yaw=dolly.rotation.y+a;dolly.updateMatrixWorld(true);const h2=headWorld();dolly.position.x+=h.x-h2.x;dolly.position.z+=h.z-h2.z}
+
+/* ratón y teclado */
+const cvs=renderer.domElement;let drag=null;
+cvs.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY,m:0};cvs.setPointerCapture(e.pointerId)});
+cvs.addEventListener('pointermove',e=>{if(!drag)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;if(Math.abs(dx)+Math.abs(dy)>3)drag.m=1;if(!drag.m)return;
+  anim=null;yaw+=dx*.0045*(e.pointerType==='touch'?1.4:1);pitch=clamp(pitch+dy*.0035,-1.25,1.25);drag.x=e.clientX;drag.y=e.clientY});
+cvs.addEventListener('pointerup',e=>{if(drag&&!drag.m){const a=pickArt(e);if(a){select(a.id,true)}}drag=null});
+cvs.addEventListener('dblclick',e=>{const a=pickArt(e);if(a)goToArt(a)});
+function pickArt(e){const rc=new THREE.Raycaster(),p=new THREE.Vector2(e.clientX/innerWidth*2-1,-(e.clientY/innerHeight)*2+1);rc.setFromCamera(p,camera);
+  const h=rc.intersectObjects(artG.children,true)[0];if(!h)return null;let o=h.object;while(o&&!o.userData.artId)o=o.parent;return o?byId(o.userData.artId):null}
+addEventListener('keydown',e=>{if(/INPUT|SELECT|TEXTAREA/.test(e.target.tagName))return;keys[e.code]=1;if(e.code==='KeyH')toggleHelp()});
+addEventListener('keyup',e=>{keys[e.code]=0});addEventListener('blur',()=>{for(const k in keys)keys[k]=0});
+
+/* ---------- VR ---------- */
+const factory=new XRControllerModelFactory(),ctrls=[],rc=new THREE.Raycaster(),tmpM=new THREE.Matrix4();
+for(let i=0;i<2;i++){
+  const c=renderer.xr.getController(i);dolly.add(c);
+  const line=new THREE.Line(new THREE.BufferGeometry().setFromPoints([new V3(),new V3(0,0,-1)]),new THREE.LineBasicMaterial({color:'#ffffff',transparent:true,opacity:.55}));line.scale.z=4;c.add(line);
+  const ret=new THREE.Mesh(new THREE.RingGeometry(.07,.1,32),new THREE.MeshBasicMaterial({color:'#e2552c',side:THREE.DoubleSide,depthTest:false}));ret.visible=false;ret.renderOrder=9;scene.add(ret);
+  c.userData={line,ret,hit:null};
+  c.addEventListener('connected',e=>{c.userData.hand=e.data.handedness;line.visible=e.data.targetRayMode==='tracked-pointer'||!!e.data.hand});
+  c.addEventListener('disconnected',()=>{ret.visible=false});
+  c.addEventListener('select',()=>{const h=c.userData.hit;if(!h)return;if(h.art)goToArt(h.art);else if(h.floor){dolly.updateMatrixWorld(true);const hd=headWorld();dolly.position.x+=h.p.x-hd.x;dolly.position.z+=h.p.z-hd.z;clampPlayer()}});
+  const gr=renderer.xr.getControllerGrip(i);gr.add(factory.createControllerModel(gr));dolly.add(gr);ctrls.push(c);
+}
+let snapped=false;
+function xrUpdate(dt){
+  const ses=renderer.xr.getSession();if(!ses)return;
+  for(const src of ses.inputSources){const gp=src.gamepad;if(!gp||gp.axes.length<4)continue;const x=gp.axes[2],y=gp.axes[3];
+    if(src.handedness==='left'&&(Math.abs(x)>.15||Math.abs(y)>.15)){const f=new V3();camera.getWorldDirection(f);f.y=0;f.normalize();const rt=new V3(-f.z,0,f.x);
+      dolly.position.addScaledVector(f,-y*1.6*dt).addScaledVector(rt,x*1.6*dt);clampPlayer()}
+    if(src.handedness==='right'){if(Math.abs(x)>.7&&!snapped){snapped=true;rotateAroundHead(-Math.sign(x)*Math.PI/6)}else if(Math.abs(x)<.3)snapped=false}}
+  const tg=[floorMesh,...artG.children];
+  for(const c of ctrls){const u=c.userData;tmpM.identity().extractRotation(c.matrixWorld);rc.ray.origin.setFromMatrixPosition(c.matrixWorld);rc.ray.direction.set(0,0,-1).applyMatrix4(tmpM);
+    const h=rc.intersectObjects(tg,true)[0];u.hit=null;u.ret.visible=false;u.line.scale.z=h?h.distance:4;if(!h)continue;
+    let o=h.object;while(o&&!o.userData.artId&&!o.userData.floor)o=o.parent;if(!o)continue;
+    const n=h.face?h.face.normal.clone().transformDirection(h.object.matrixWorld):UP.clone();
+    u.ret.position.copy(h.point).addScaledVector(n,.01);u.ret.quaternion.setFromUnitVectors(new V3(0,0,1),n);u.ret.visible=true;
+    u.hit=o.userData.floor?{floor:1,p:h.point.clone()}:{art:byId(o.userData.artId)}}
+}
+async function setupVR(){
+  const b=$('#vr');let ok=false;try{ok=!!navigator.xr&&await navigator.xr.isSessionSupported('immersive-vr')}catch(e){}
+  if(!ok){b.disabled=true;b.textContent='VR: abrir en las Quest';b.title='Abre esta dirección en el navegador de Meta Quest para entrar en realidad virtual';return}
+  b.onclick=async()=>{const cur=renderer.xr.getSession();if(cur){cur.end();return}
+    try{renderer.xr.setFramebufferScaleFactor(+S.room.xrScale||1);const s=await navigator.xr.requestSession('immersive-vr',{optionalFeatures:['local-floor','bounded-floor','hand-tracking']});
+      s.addEventListener('end',()=>{b.textContent='Entrar en VR';camera.position.set(0,1.6,0);camera.rotation.set(pitch,0,0);for(const c of ctrls)c.userData.ret.visible=false;updateOutline()});
+      await renderer.xr.setSession(s);b.textContent='Salir de VR';updateOutline()}catch(e){toast('No se pudo entrar en VR: '+(e.message||e))}};
+}
+
+/* ---------- bucle ---------- */
+const clock=new THREE.Clock();let meT=0;
+renderer.setAnimationLoop(()=>{const dt=Math.min(clock.getDelta(),.1);
+  if(renderer.xr.isPresenting)xrUpdate(dt);
+  else{
+    if(anim){anim.t=Math.min(1,anim.t+dt/.7);const k=anim.t<.5?2*anim.t*anim.t:1-Math.pow(-2*anim.t+2,2)/2;dolly.position.lerpVectors(anim.p0,anim.p1,k);yaw=anim.y0+(anim.y1-anim.y0)*k;pitch=anim.pt0*(1-k);if(anim.t>=1)anim=null}
+    const sp=(keys.ShiftLeft||keys.ShiftRight?3.4:1.7)*dt,f=(keys.KeyW||keys.ArrowUp?1:0)-(keys.KeyS||keys.ArrowDown?1:0),s=(keys.KeyD?1:0)-(keys.KeyA?1:0);
+    yaw+=((keys.ArrowLeft||keys.KeyQ?1:0)-(keys.ArrowRight||keys.KeyE?1:0))*1.8*dt;
+    if(f||s){anim=null;dolly.position.x+=(-Math.sin(yaw)*f+Math.cos(yaw)*s)*sp;dolly.position.z+=(-Math.cos(yaw)*f-Math.sin(yaw)*s)*sp}
+    dolly.rotation.y=yaw;camera.rotation.set(pitch,0,0,'YXZ');if(f||s)clampPlayer();
+  }
+  meT+=dt;if(meT>.15){meT=0;updateMe()}
+  renderer.render(scene,camera)});
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+
+/* ---------- planta ---------- */
+const plan=$('#plan');
+function renderPlan(){const r=S.room,W=walls(),p=.6;
+  plan.setAttribute('viewBox',`${-r.w/2-p} ${-r.d/2-p} ${r.w+2*p} ${r.d+2*p}`);
+  let h=`<rect class="pl-room" x="${-r.w/2}" y="${-r.d/2}" width="${r.w}" height="${r.d}" data-floor="1"/>`;
+  if(r.panel)h+=`<rect class="pl-panel" x="${-r.panelLen/2}" y="-.1" width="${r.panelLen}" height=".2"/>`;
+  for(const[k,w]of Object.entries(W))if(!w.panel){const q=w.c.clone().addScaledVector(w.n,-.32);h+=`<text class="pl-lbl" x="${q.x}" y="${q.z}">${{N:'N',S:'S',E:'E',O:'O'}[k]}</text>`}
+  for(const a of S.art){const w=W[a.wall];if(!w)continue;const d=dims(a),c=w.c.clone().addScaledVector(w.r,a.u).addScaledVector(w.n,.12),p1=c.clone().addScaledVector(w.r,-d.ow/2),p2=c.clone().addScaledVector(w.r,d.ow/2);
+    const ln=`x1="${p1.x.toFixed(3)}" y1="${p1.z.toFixed(3)}" x2="${p2.x.toFixed(3)}" y2="${p2.z.toFixed(3)}"`;
+    h+=`<line class="pl-art${a.id===selId?' on':''}" ${ln}/><line class="pl-hit" data-id="${esc(a.id)}" ${ln}/>`}
+  h+=`<g id="pl-me"><circle r=".22" fill="#e2552c" fill-opacity=".25"/><path d="M0 .42 L-.2 -.14 L.2 -.14Z"/></g>`;
+  plan.innerHTML=h;updateMe()}
+function updateMe(){const g=$('#pl-me');if(!g)return;dolly.updateMatrixWorld(true);const h=headWorld(),d=new V3();camera.getWorldDirection(d);
+  g.setAttribute('transform',`translate(${h.x.toFixed(2)} ${h.z.toFixed(2)}) rotate(${(Math.atan2(d.z,d.x)*180/Math.PI-90).toFixed(1)})`)}
+function svgPt(e){const pt=plan.createSVGPoint();pt.x=e.clientX;pt.y=e.clientY;const q=pt.matrixTransform(plan.getScreenCTM().inverse());return new V3(q.x,0,q.y)}
+let pdrag=null;
+plan.addEventListener('pointerdown',e=>{const id=e.target.dataset?.id;
+  if(id){select(id);pdrag=id;plan.setPointerCapture(e.pointerId);e.preventDefault();return}
+  if(e.target.dataset?.floor||e.target===plan){const p=svgPt(e),r=S.room;if(Math.abs(p.x)<r.w/2&&Math.abs(p.z)<r.d/2){goTo(p,yaw,false);setTimeout(clampPlayer,720)}}});
+plan.addEventListener('pointermove',e=>{if(!pdrag)return;const a=byId(pdrag);if(!a)return;const p=svgPt(e),W=walls(),d=dims(a);
+  let best=null;for(const[k,w]of Object.entries(W)){const rel=p.clone().sub(w.c),u=rel.dot(w.r),dn=rel.dot(w.n);if(dn<-.25||Math.abs(u)>w.len/2+.3||d.ow>w.len)continue;if(!best||dn<best.dn)best={k,u,dn,w}}
+  if(!best)return;const lim=Math.max(0,best.w.len/2-d.ow/2);
+  if(a.wall!==best.k){a.wall=best.k;a.y=clamp(a.y,d.oh/2+.05,Math.max(d.oh/2+.05,best.w.h-d.oh/2-.05))}
+  a.u=Math.round(clamp(best.u,-lim,lim)*100)/100;markArt(a.id);fillEditor()});
+plan.addEventListener('pointerup',()=>{if(pdrag){pdrag=null;renderList()}});
+
+/* ---------- panel ---------- */
+function renderList(){$('#list').innerHTML=S.art.map(a=>{const d=dims(a),w=walls()[a.wall];
+  return`<button class="it${a.id===selId?' on':''}" data-id="${esc(a.id)}"><img alt="" src="${imgInfo[a.img]?.thumb||''}"><span><b>${esc(a.title||'Sin título')}</b><small>${esc(w?.name||a.wall)} · ${Math.round(d.w*100)} × ${Math.round(d.h*100)} cm</small></span></button>`}).join('')||'<p class="note">Aún no hay obras. Añade imágenes arriba.</p>'}
+$('#list').addEventListener('click',e=>{const b=e.target.closest('.it');if(b)select(b.dataset.id)});
+function select(id,fromScene){selId=id;fillEditor();renderList();renderPlan();updateOutline();
+  if(fromScene){openPanel(true);tab('obras');$('#ed').scrollIntoView({block:'nearest'})}}
+const pair=(a,b,v)=>{for(const id of[a,b]){const el=$('#'+id);if(document.activeElement!==el)el.value=v}};
+function fillEditor(){const a=byId(selId);$('#ed').hidden=!a;$('#ed-empty').hidden=!!a;if(!a)return;
+  const W=walls(),wl=W[a.wall],d=dims(a),info=imgInfo[a.img];
+  $('#ed-t').textContent=a.title||'Sin título';
+  const ppi=info?Math.round(info.px[0]/(a.w/2.54)):0;
+  $('#ed-meta').textContent=`${Math.round(d.w*100)} × ${Math.round(d.h*100)} cm de imagen · exterior ${Math.round(d.ow*100)} × ${Math.round(d.oh*100)} cm`+(info?` · ${info.px[0]}×${info.px[1]} px (${ppi} ppp)`:'');
+  for(const[id,k]of[['f-title','title'],['f-author','author'],['f-year','year'],['f-tech','tech']]){const el=$('#'+id);if(document.activeElement!==el)el.value=a[k]||''}
+  $('#f-wall').innerHTML=Object.entries(W).map(([k,w])=>`<option value="${k}"${k===a.wall?' selected':''}>${esc(w.name)}</option>`).join('');
+  const lim=Math.max(0,wl.len/2-d.ow/2);$('#f-u').min=-lim;$('#f-u').max=lim;$('#f-y').max=wl.h-.2;
+  pair('f-u','f-un',(+a.u).toFixed(2));pair('f-y','f-yn',(+a.y).toFixed(2));pair('f-w','f-wn',Math.round(a.w));
+  $('#f-frame').value=a.frame;pair('f-fw','f-fwn',a.fw??0);$('#f-fw').disabled=$('#f-fwn').disabled=!FRAMES[a.frame].fw;
+  pair('f-mat','f-matn',a.mat||0);$('#f-matc').value=a.matColor||'#fbfaf6';$('#f-label').checked=!!a.label;$('#f-spot').checked=!!a.spot}
+$('#f-frame').innerHTML=Object.entries(FRAMES).map(([k,f])=>`<option value="${k}">${f.name}</option>`).join('');
+$('#ed').addEventListener('input',e=>{const a=byId(selId);if(!a)return;const t=e.target,v=t.type==='checkbox'?t.checked:t.value,num=parseFloat(v);
+  switch(t.id){case'f-title':case'f-author':case'f-year':case'f-tech':a[t.id.slice(2)]=v;break;
+    case'f-wall':a.wall=v;a.u=0;break;
+    case'f-u':case'f-un':if(!isNaN(num))a.u=num;break;
+    case'f-y':case'f-yn':if(!isNaN(num))a.y=clamp(num,.2,20);break;
+    case'f-w':case'f-wn':if(num>=5)a.w=num;break;
+    case'f-frame':a.frame=v;a.fw=FRAMES[v].fw;break;
+    case'f-fw':case'f-fwn':if(num>=0)a.fw=num;break;
+    case'f-mat':case'f-matn':if(num>=0)a.mat=num;break;
+    case'f-matc':a.matColor=v;break;case'f-label':a.label=v;break;case'f-spot':a.spot=v;break;default:return}
+  if(['f-wall','f-w','f-wn','f-frame','f-fw','f-fwn','f-mat','f-matn'].includes(t.id))fitArt();
+  markArt(a.id);fillEditor();if(/title|author|wall|f-w/.test(t.id))renderList()});
+$('#go').onclick=()=>{const a=byId(selId);if(a)goToArt(a)};
+$('#center').onclick=()=>{const a=byId(selId);if(!a)return;a.u=0;a.y=1.5;fitArt();markArt(a.id);fillEditor()};
+$('#dup').onclick=()=>{const a=byId(selId);if(!a)return;const b={...a,id:uid(),u:a.u+dims(a).ow+.4};S.art.push(b);fitArt();buildArt(b).then(()=>{select(b.id);save()})};
+let delArm=0;$('#del').onclick=()=>{const a=byId(selId);if(!a)return;if(!delArm){delArm=1;$('#del').textContent='¿Seguro? Pulsa otra vez';setTimeout(()=>{delArm=0;$('#del').textContent='Quitar'},2500);return}
+  delArm=0;$('#del').textContent='Quitar';S.art=S.art.filter(x=>x!==a);buildArt(a);selId=null;fillEditor();renderList();renderPlan();save()};
+$('#repl').onchange=async e=>{const a=byId(selId),f=e.target.files[0];e.target.value='';if(!a||!f)return;const id='img-'+uid();await DB.put('img',id,await prepImage(f));a.img=id;await loadImage(id);fitArt();markArt(a.id);fillEditor();renderList()};
+$('#dist').onclick=distribute;
+$('#align').onclick=()=>{for(const a of S.art)a.y=1.5;fitArt();markRoom();fillEditor();toast('Centros de las obras a 1,50 m del suelo')};
+
+async function addFiles(files){const list=[...files].filter(f=>f.type.startsWith('image/'));if(!list.length)return;
+  toast(`Añadiendo ${list.length} obra${list.length>1?'s':''}…`,8000);let last=null;
+  for(const f of list){try{const id='img-'+uid();await DB.put('img',id,await prepImage(f));const info=await loadImage(id);
+    const t=f.name.replace(/\.[^.]+$/,'').replace(/[_-]+/g,' ').trim();const w=info.aspect>=1?90:Math.round(90*info.aspect);
+    const a={id:uid(),img:id,title:t,author:'',year:'',tech:'',wall:'N',u:0,y:1.5,w,frame:'negro',fw:FRAMES.negro.fw,mat:0,matColor:'#fbfaf6',label:true,spot:true};
+    autoPlace(a);S.art.push(a);fitArt();await buildArt(a);last=a}catch(err){toast('No se pudo leer '+f.name)}}
+  if(last)select(last.id);save();toast('Obras añadidas. Ajusta su ancho real en centímetros.')}
+$('#add').onchange=e=>{addFiles(e.target.files);e.target.value=''};
+addEventListener('dragover',e=>e.preventDefault());
+addEventListener('drop',e=>{e.preventDefault();const fs=[...e.dataTransfer.files];const j=fs.find(f=>/json$/i.test(f.name));if(j)importFile(j);else addFiles(fs)});
+
+/* sala */
+const RB=[['r-w','r-wn','w'],['r-d','r-dn','d'],['r-h','r-hn','h'],['r-pl','r-pln','panelLen'],['r-ph','r-phn','panelH'],['r-light','r-lightn','light'],['r-artl','r-artln','artLight']];
+function fillRoom(){const r=S.room;$('#r-name').value=S.name;$('#h-name').textContent=S.name||'Mi sala';
+  for(const[a,b,k]of RB)pair(a,b,r[k]);$('#r-wall').value=r.wall;$('#r-ceil').value=r.ceil;$('#r-floor').value=r.floor;
+  for(const k of['panel','bench','plinth','spots','labels'])$('#r-'+k).checked=!!r[k];$('#r-tex').value=String(r.texMax);$('#r-xr').value=String(r.xrScale)}
+$('#sw').innerHTML=[['#f1efea','Blanco roto'],['#d9d6cf','Gris piedra'],['#8f9c86','Verde salvia'],['#6b2730','Burdeos museo'],['#23344a','Azul Prusia'],['#2a2a2c','Negro grafito'],['#c9b79c','Arena']].map(([c,n])=>`<button style="background:${c}" data-c="${c}" title="${n}" aria-label="${n}"></button>`).join('');
+$('#sw').addEventListener('click',e=>{const c=e.target.dataset.c;if(c){S.room.wall=c;fillRoom();markRoom()}});
+$('[data-p=sala]').addEventListener('input',e=>{const t=e.target,r=S.room;if(t.id==='r-name'){S.name=t.value;$('#h-name').textContent=t.value||'Mi sala';save();return}
+  const rb=RB.find(x=>x[0]===t.id||x[1]===t.id);
+  if(rb){const n=parseFloat(t.value);if(isNaN(n))return;r[rb[2]]=n}
+  else if(t.type==='checkbox')r[t.id.slice(2)]=t.checked;
+  else if(t.id==='r-wall')r.wall=t.value;else if(t.id==='r-ceil')r.ceil=t.value;else if(t.id==='r-floor')r.floor=t.value;
+  r.w=clamp(r.w,4,40);r.d=clamp(r.d,4,40);r.h=clamp(r.h,2.6,10);r.panelLen=clamp(r.panelLen,1.5,r.w-2.5);r.panelH=clamp(r.panelH,1.8,r.h);
+  fillRoom();markRoom();clampPlayer();if(selId)setTimeout(fillEditor,50)});
+$('[data-p=archivo]').addEventListener('input',e=>{if(e.target.id==='r-tex')S.room.texMax=+e.target.value;if(e.target.id==='r-xr')S.room.xrScale=+e.target.value;save()});
+
+/* archivo */
+const b2d=b=>new Promise(r=>{const f=new FileReader();f.onload=()=>r(f.result);f.readAsDataURL(b)});
+function d2b(u){const[h,d]=u.split(','),bin=atob(d),a=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)a[i]=bin.charCodeAt(i);return new Blob([a],{type:(h.match(/:(.*?);/)||[])[1]||'image/jpeg'})}
+$('#exp').onclick=async()=>{toast('Preparando galeria.json…',9000);const images={};
+  for(const id of new Set(S.art.map(a=>a.img))){const b=await DB.get('img',id);if(b)images[id]=await b2d(b)}
+  const data={app:'sala-vr',version:1,saved:new Date().toISOString(),name:S.name,room:S.room,art:S.art,images};
+  const url=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'}));
+  try{const a=document.createElement('a');a.href=url;a.download='galeria.json';document.body.appendChild(a);a.click();a.remove();toast('galeria.json descargado ('+Object.keys(images).length+' imágenes)')}catch(e){toast('Este visor no permite descargas: abre la sala desde tu propia web')}};
+async function importData(j){if(!j||!Array.isArray(j.art))throw new Error('formato');
+  for(const[id,src]of Object.entries(j.images||{})){const blob=String(src).startsWith('data:')?d2b(src):await(await fetch(src)).blob();await DB.put('img',id,blob);forgetImage(id)}
+  S={name:j.name||'Mi sala',room:{...ROOM0,...(j.room||{})},art:j.art};selId=null;fillRoom();buildRoom();await buildAllArt();fillEditor();renderList();renderPlan();resetPlayer();save()}
+async function importFile(f){try{toast('Importando…',9000);await importData(JSON.parse(await f.text()));toast('Sala importada')}catch(e){toast('El archivo no es una galería válida')}}
+$('#imp').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)importFile(f)};
+async function loadServer(silent){try{const r=await fetch('galeria.json',{cache:'no-store'});if(!r.ok)throw 0;await importData(await r.json());if(!silent)toast('galeria.json cargado');return true}catch(e){if(!silent)toast('No hay galeria.json junto a esta página');return false}}
+$('#srv').onclick=()=>loadServer(false);
+$('#demo').onclick=async()=>{await makeDemo();S.room={...ROOM0,texMax:S.room.texMax,xrScale:S.room.xrScale};S.name='Sala de ejemplo';fillRoom();markRoom();renderList();resetPlayer();toast('Sala de ejemplo cargada')};
+let wipeArm=0;$('#wipe').onclick=async()=>{if(!wipeArm){wipeArm=1;$('#wipe').textContent='¿Seguro? Pulsa otra vez';setTimeout(()=>{wipeArm=0;$('#wipe').textContent='Vaciar la sala'},2500);return}
+  wipeArm=0;$('#wipe').textContent='Vaciar la sala';S.art=[];selId=null;await DB.clear('img');for(const k in imgInfo)forgetImage(k);markRoom();fillEditor();renderList();toast('Sala vacía')};
+
+/* pestañas, panel, ayuda */
+function tab(t){$$('.tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.t===t));$$('.pbody').forEach(p=>p.hidden=p.dataset.p!==t)}
+$('.tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(b)tab(b.dataset.t)});
+function openPanel(on){$('#panel').classList.toggle('off',!on);$('#tg-panel').setAttribute('aria-expanded',on);updateOutline();try{localStorage.setItem('salavr-panel',on?'1':'0')}catch(e){}}
+$('#tg-panel').onclick=()=>openPanel($('#panel').classList.contains('off'));
+function toggleHelp(){$('#help').hidden=!$('#help').hidden}
+$('#tg-help').onclick=toggleHelp;$('#help-x').onclick=toggleHelp;$('#help').addEventListener('click',e=>{if(e.target.id==='help')toggleHelp()});
+function resetPlayer(){placePlayer(0,S.room.d/2-1.4,0)}
+if(innerWidth<700)openPanel(false);else{try{if(localStorage.getItem('salavr-panel')==='0')openPanel(false)}catch(e){}}
+
+/* ---------- arranque ---------- */
+(async()=>{
+  await DB.open();let st=null;try{st=await DB.get('kv','state')}catch(e){}
+  if(st&&Array.isArray(st.art)){S={name:st.name||'Mi sala',room:{...ROOM0,...st.room},art:st.art}}
+  else if(!(await loadServer(true))){await makeDemo();S.name='Sala de ejemplo';save()}
+  fillRoom();buildRoom();await buildAllArt();resetPlayer();renderList();renderPlan();fillEditor();setupVR();
+  $('#loading').remove();
+  try{if(!localStorage.getItem('salavr-help')){toggleHelp();localStorage.setItem('salavr-help','1')}}catch(e){}
+})();
+}
+</script>
+</body>
+</html>
