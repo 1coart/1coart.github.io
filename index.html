@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Sala de exposiciones VR</title>
-<meta name="claude:search" content="Sala de exposiciones virtual en 3D para recorrer con gafas Meta Quest mediante WebXR, o con teclado y ratón en el ordenador. Se añaden imágenes propias como cuadros y se ajustan pared, posición, altura, tamaño real, marco, paspartú, cartela y foco; también las medidas, colores y suelo de las dos salas, y se añaden, mueven y giran bancos. Cada museo se guarda en su propio archivo .json para tener varios sin pisarlos. Funciona como un museo o galería de arte virtual con editor de planta.">
+<meta name="claude:search" content="Sala de exposiciones virtual en 3D para recorrer con gafas Meta Quest mediante WebXR, o con teclado y ratón en el ordenador. Se añaden imágenes propias como cuadros y se ajustan pared, posición, altura, tamaño real, marco, paspartú, cartela y foco; también las medidas, colores y suelo de las dos salas, y se añaden, mueven y giran bancos. Cada museo se guarda en su propio archivo .json, con las imágenes aparte en una carpeta de obras, para tener varios sin pisarlos. Funciona como un museo o galería de arte virtual con editor de planta.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
@@ -220,9 +220,10 @@ input[type=checkbox]{width:20px;height:20px;accent-color:var(--ac)}
 
   <div class="pbody" data-p="archivo" hidden>
     <div class="sec"><h3>Llevar la sala a otro dispositivo</h3>
-      <p class="note" style="margin:0 0 10px">La sala se guarda sola en este navegador. Para verla en las Quest con lo que has montado en el ordenador, exporta <b class="jn">galeria.json</b> y súbelo junto a esta página: al abrirla por primera vez se carga solo; si luego lo cambias en GitHub, pulsa «Cargar <span class="jn">galeria.json</span>» para traer la versión nueva.</p>
+      <p class="note" style="margin:0 0 10px">La sala se guarda sola en este navegador. Para verla en las Quest, pulsa <b>Exportar ligero</b>: se descarga un .zip con <b class="jn">galeria.json</b> (la sala y dónde va cada obra, pocos KB) y la carpeta <b>obras</b> (imágenes y modelos). Descomprímelo y sube las dos cosas junto a esta página. Si luego cambias el .json en GitHub, pulsa «Cargar <span class="jn">galeria.json</span>» para traer la versión nueva.</p>
       <div class="acts">
-        <button class="btn sm pri" id="exp">Exportar <span class="jn">galeria.json</span></button>
+        <button class="btn sm pri" id="expL">Exportar ligero (.zip)</button>
+        <button class="btn sm" id="exp">Exportar todo en un archivo</button>
         <label class="btn sm" style="display:inline-flex;align-items:center;cursor:pointer">Importar archivo<input id="imp" type="file" accept=".json,application/json" hidden></label>
         <button class="btn sm" id="srv">Cargar <span class="jn">galeria.json</span></button>
       </div>
@@ -279,7 +280,7 @@ body:not(.paneloff) #ficha{left:calc(50% - 200px)}
         <li>JPG o PNG, lado largo de 2.000 a 4.000 px</li><li>Recorta el marco o el fondo de la foto: solo la obra</li>
         <li>El nombre del archivo pasa a ser el título; luego pon el ancho real en cm</li></ul></div>
     </div>
-    <button class="btn pri" id="help-x">Entendido</button> <span class="note" style="margin-left:10px">Versión R04</span>
+    <button class="btn pri" id="help-x">Entendido</button> <span class="note" style="margin-left:10px">Versión R05</span>
   </div>
 </div>
 <div id="ficha" hidden aria-live="polite"><div class="fa" id="fi-a"></div><div class="ft" id="fi-t"></div><div class="fm" id="fi-m"></div><div class="fd" id="fi-d"></div></div>
@@ -979,13 +980,33 @@ $('[data-p=archivo]').addEventListener('input',e=>{const t=e.target;if(t.id==='r
 /* ---------- archivo ---------- */
 const b2d=b=>new Promise(r=>{const f=new FileReader();f.onload=()=>r(f.result);f.readAsDataURL(b)});
 function d2b(u){const[h,d]=u.split(','),bin=atob(d),a=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)a[i]=bin.charCodeAt(i);return new Blob([a],{type:(h.match(/:(.*?);/)||[])[1]||'image/jpeg'})}
+function download(blob,name){const url=URL.createObjectURL(blob);try{const a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);return true}catch(e){toast('Este visor no permite descargas: abre la sala desde tu propia web');return false}}
+const CRCT=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
+function crc32(u){let c=-1;for(let i=0;i<u.length;i++)c=CRCT[(c^u[i])&255]^(c>>>8);return(c^-1)>>>0}
+function makeZip(files){const enc=new TextEncoder(),parts=[],cd=[];let off=0;
+  for(const f of files){const nm=enc.encode(f.name),crc=crc32(f.data),sz=f.data.length,h=new DataView(new ArrayBuffer(30)),c=new DataView(new ArrayBuffer(46));
+    h.setUint32(0,0x04034b50,true);h.setUint16(4,20,true);h.setUint16(6,0x0800,true);h.setUint16(12,0x21,true);h.setUint32(14,crc,true);h.setUint32(18,sz,true);h.setUint32(22,sz,true);h.setUint16(26,nm.length,true);
+    c.setUint32(0,0x02014b50,true);c.setUint16(4,20,true);c.setUint16(6,20,true);c.setUint16(8,0x0800,true);c.setUint16(14,0x21,true);c.setUint32(16,crc,true);c.setUint32(20,sz,true);c.setUint32(24,sz,true);c.setUint16(28,nm.length,true);c.setUint32(42,off,true);
+    parts.push(h,nm,f.data);cd.push(c,nm);off+=30+nm.length+sz}
+  const cds=cd.reduce((t,x)=>t+x.byteLength,0),e=new DataView(new ArrayBuffer(22));e.setUint32(0,0x06054b50,true);e.setUint16(8,files.length,true);e.setUint16(10,files.length,true);e.setUint32(12,cds,true);e.setUint32(16,off,true);
+  return new Blob([...parts,...cd,e],{type:'application/zip'})}
+async function fileExt(b){if(/jpe?g/.test(b.type))return'jpg';if(/png/.test(b.type))return'png';if(/webp/.test(b.type))return'webp';if(/gif/.test(b.type))return'gif';
+  const u=new Uint8Array(await b.slice(0,4).arrayBuffer());if(u[0]===0x67&&u[1]===0x6C&&u[2]===0x54&&u[3]===0x46)return'glb';if(u[0]===0xFF&&u[1]===0xD8)return'jpg';if(u[0]===0x89&&u[1]===0x50)return'png';return'stl'}
+$('#expL').onclick=async()=>{toast('Preparando el .zip…',20000);const files=[],images={},big=[];
+  for(const id of new Set([...S.art.map(a=>a.img),...S.sculpt.map(x=>x.model).filter(m=>m!=='demo-knot')])){const b=await DB.get('img',id);if(!b)continue;
+    const name=id.replace(/[^\w-]/g,'_')+'.'+await fileExt(b);files.push({name:'obras/'+name,data:new Uint8Array(await b.arrayBuffer())});images[id]='obras/'+name;if(b.size>24e6)big.push(name)}
+  files.unshift({name:JNAME,data:new TextEncoder().encode(JSON.stringify({app:'sala-vr',version:4,saved:new Date().toISOString(),name:S.name,room:S.room,art:S.art,sculpt:S.sculpt,benches:S.benches,images},null,1))});
+  if(download(makeZip(files),GAL+'.zip'))toast(big.length?`Descargado ${GAL}.zip. Ojo: ${big.join(', ')} pasa de 25 MB y GitHub no lo acepta desde la web; comprímelo antes.`:`Descargado ${GAL}.zip (${files.length-1} obras). Descomprímelo y sube ${JNAME} y la carpeta obras.`,big.length?12000:6000)};
 $('#exp').onclick=async()=>{toast('Preparando '+JNAME+'…',9000);const images={};
   for(const id of new Set([...S.art.map(a=>a.img),...S.sculpt.map(x=>x.model).filter(m=>m!=='demo-knot')])){const b=await DB.get('img',id);if(b)images[id]=await b2d(b)}
   const data={app:'sala-vr',version:4,saved:new Date().toISOString(),name:S.name,room:S.room,art:S.art,sculpt:S.sculpt,benches:S.benches,images};
-  const url=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'}));
-  try{const a=document.createElement('a');a.href=url;a.download=JNAME;document.body.appendChild(a);a.click();a.remove();toast(JNAME+' descargado ('+Object.keys(images).length+' archivos)')}catch(e){toast('Este visor no permite descargas: abre la sala desde tu propia web')}};
+  const out=new Blob([JSON.stringify(data)],{type:'application/json'});
+  if(download(out,JNAME))toast(JNAME+' descargado ('+Math.round(out.size/1e6)+' MB'+(out.size>24e6?': demasiado para subirlo a GitHub desde la web, usa Exportar ligero':'')+')',6000)};
 async function importData(j){if(!j||!Array.isArray(j.art))throw new Error('formato');
-  for(const[id,src]of Object.entries(j.images||{})){const blob=String(src).startsWith('data:')?d2b(src):await(await fetch(src)).blob();await DB.put('img',id,blob);forgetImage(id);delete modelInfo[id]}
+  const ent=Object.entries(j.images||{});let n=0,miss=[];
+  for(const[id,src]of ent){n++;let blob=null;if(String(src).startsWith('data:'))blob=d2b(src);else{try{if(ent.length>3)toast(`Cargando obras ${n} de ${ent.length}…`,9000);const r=await fetch(src);if(!r.ok)throw 0;blob=await r.blob()}catch(e){miss.push(src)}}
+    if(!blob)continue;await DB.put('img',id,blob);forgetImage(id);delete modelInfo[id]}
+  if(miss.length)setTimeout(()=>toast(`No encuentro ${miss.length} archivo${miss.length>1?'s':''} (p. ej. ${miss[0]}). ¿Has subido la carpeta obras?`,9000),2500);
   const m=migrate(j);S=m.state;for(const a of S.art)await loadImage(a.img);if(m.old)spread();selId=null;selS=null;fillS();selB=null;fillB();fillRoom();fitArt();fitSculpt();fitBenches();buildRoom();buildSky();buildBenches();await buildAllArt();await buildAllSculpt();buildSpots();shadowsDirty();fillEditor();renderList();renderPlan();resetPlayer();save()}
 async function importFile(f){try{toast('Importando…',9000);await importData(JSON.parse(await f.text()));toast('Museo importado')}catch(e){toast('El archivo no es una galería válida')}}
 $('#imp').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)importFile(f)};
