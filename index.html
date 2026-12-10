@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Sala de exposiciones VR</title>
-<meta name="claude:search" content="Sala de exposiciones virtual en 3D para recorrer con gafas Meta Quest mediante WebXR, o con teclado y ratón en el ordenador. Se añaden imágenes propias como cuadros y se ajustan pared, posición, altura, tamaño real, marco, paspartú, cartela y foco; también las medidas, colores, suelo y panel central de la sala. Funciona como un museo o galería de arte virtual con editor de planta.">
+<meta name="claude:search" content="Sala de exposiciones virtual en 3D para recorrer con gafas Meta Quest mediante WebXR, o con teclado y ratón en el ordenador. Se añaden imágenes propias como cuadros y se ajustan pared, posición, altura, tamaño real, marco, paspartú, cartela y foco; también las medidas, colores y suelo de las dos salas, y se añaden, mueven y giran bancos. Cada museo se guarda en su propio archivo .json para tener varios sin pisarlos. Funciona como un museo o galería de arte virtual con editor de planta.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
@@ -77,6 +77,7 @@ input[type=checkbox]{width:20px;height:20px;accent-color:var(--ac)}
   .pl-art{stroke:#8f8c86;stroke-width:.16;stroke-linecap:butt;cursor:grab}
   .pl-art.on{stroke:var(--ac)}
   .pl-sc{fill:#8f8c86;cursor:grab}.pl-sc.on{fill:var(--ac)}
+  .pl-bn{fill:#7a6650;cursor:grab}.pl-bn.on{fill:var(--ac)}
   .it .ico{width:52px;height:40px;border-radius:4px;background:#111;display:grid;place-items:center}
   .pl-hit{stroke:transparent;stroke-width:.6;cursor:grab}
   .pl-lbl{fill:#6f6d68;font:600 .34px Archivo,sans-serif;text-anchor:middle;dominant-baseline:middle;pointer-events:none}
@@ -112,6 +113,7 @@ input[type=checkbox]{width:20px;height:20px;accent-color:var(--ac)}
     <div class="acts">
       <button class="btn sm" id="dist">Repartir en cada pared</button>
       <button class="btn sm" id="align">Alinear a 1,50 m</button>
+      <button class="btn sm" id="addB">Añadir banco</button>
     </div>
     <div id="ed-empty" class="note" style="margin-top:12px">Selecciona una obra en la planta, en la lista o haciendo clic sobre ella en la sala.</div>
     <div class="ed" id="ed" hidden>
@@ -171,6 +173,19 @@ input[type=checkbox]{width:20px;height:20px;accent-color:var(--ac)}
         <button class="btn sm warn" id="delS">Quitar</button>
       </div>
     </div>
+    <div class="ed" id="eb" hidden>
+      <h4><span>Banco</span><button class="btn sm" id="b-turn">Girar 90°</button></h4>
+      <p class="meta" id="eb-meta"></p>
+      <div class="row"><label for="b-x">Izquierda – derecha (m)</label><input type="range" id="b-x" step=".05"><input type="number" id="b-xn" step=".05"></div>
+      <div class="row"><label for="b-z">Fondo – entrada (m)</label><input type="range" id="b-z" step=".05"><input type="number" id="b-zn" step=".05"></div>
+      <div class="row"><label for="b-rot">Giro (°)</label><input type="range" id="b-rot" min="0" max="359" step="1"><input type="number" id="b-rotn" step="5"></div>
+      <div class="row"><label for="b-len">Largo (cm)</label><input type="range" id="b-len" min="60" max="500" step="5"><input type="number" id="b-lenn" min="60" max="500" step="5"></div>
+      <div class="row two"><label for="b-wood">Asiento</label><select id="b-wood"><option value="roble">Roble</option><option value="nogal">Nogal</option><option value="negro">Negro</option><option value="blanco">Blanco</option></select></div>
+      <div class="acts" style="margin-top:10px">
+        <button class="btn sm" id="dupB">Duplicar</button>
+        <button class="btn sm warn" id="delB">Quitar</button>
+      </div>
+    </div>
     <div class="list" id="list"></div>
   </div>
 
@@ -188,7 +203,7 @@ input[type=checkbox]{width:20px;height:20px;accent-color:var(--ac)}
       <div class="row two"><label for="r-walls">Paredes</label><select id="r-walls"><option value="hormigon">Hormigón visto</option><option value="pintura">Pintura lisa</option></select></div>
       <div class="row two"><label for="r-wallc">Color pintura</label><input type="color" id="r-wallc"></div>
       <div class="row two"><label for="r-floor">Suelo</label><select id="r-floor"><option value="roble">Lamas de roble</option><option value="nogal">Lamas de nogal</option><option value="hormigon">Hormigón pulido</option></select></div>
-      <label class="chk"><input type="checkbox" id="r-bench"> Banco en la sala 1</label>
+      <p class="note" style="margin:0 0 6px">Los bancos se añaden, mueven y giran en la pestaña «Obras» (botón «Añadir banco» y arrastrando en la planta).</p>
       <label class="chk"><input type="checkbox" id="r-labels"> Cartelas visibles</label>
     </div>
     <div class="sec"><h3>Luz natural · sala 1</h3>
@@ -205,12 +220,17 @@ input[type=checkbox]{width:20px;height:20px;accent-color:var(--ac)}
 
   <div class="pbody" data-p="archivo" hidden>
     <div class="sec"><h3>Llevar la sala a otro dispositivo</h3>
-      <p class="note" style="margin:0 0 10px">La sala se guarda sola en este navegador. Para verla en las Quest con lo que has montado en el ordenador, exporta <b>galeria.json</b> y súbelo junto a esta página: al abrirla por primera vez se carga sola, o pulsa «Cargar galeria.json».</p>
+      <p class="note" style="margin:0 0 10px">La sala se guarda sola en este navegador. Para verla en las Quest con lo que has montado en el ordenador, exporta <b class="jn">galeria.json</b> y súbelo junto a esta página: al abrirla por primera vez se carga solo; si luego lo cambias en GitHub, pulsa «Cargar <span class="jn">galeria.json</span>» para traer la versión nueva.</p>
       <div class="acts">
-        <button class="btn sm pri" id="exp">Exportar galeria.json</button>
+        <button class="btn sm pri" id="exp">Exportar <span class="jn">galeria.json</span></button>
         <label class="btn sm" style="display:inline-flex;align-items:center;cursor:pointer">Importar archivo<input id="imp" type="file" accept=".json,application/json" hidden></label>
-        <button class="btn sm" id="srv">Cargar galeria.json</button>
+        <button class="btn sm" id="srv">Cargar <span class="jn">galeria.json</span></button>
       </div>
+    </div>
+    <div class="sec"><h3>Varios museos</h3>
+      <p class="note" style="margin:0 0 10px">Estás en <b class="jn">galeria.json</b>. Cada museo es un .json distinto en la misma carpeta que esta página (y todos pueden usar la misma carpeta de obras). Se abre añadiendo <b>?g=nombre</b> a la dirección, y cada uno se guarda aparte en este navegador: no se pisan.</p>
+      <div class="row two"><label for="g-name">Abrir museo</label><input type="text" id="g-name" placeholder="p. ej. pichichi"></div>
+      <div class="acts"><button class="btn sm" id="g-go">Abrir</button><button class="btn sm" id="g-copy">Copiar enlace de este museo</button></div>
     </div>
     <div class="sec"><h3>Calidad</h3>
       <div class="row two"><label for="r-q">Luz y materiales</label><select id="r-q"><option value="alta">Alta (Quest 3 y ordenador)</option><option value="ligera">Ligera (Quest 2)</option></select></div>
@@ -259,7 +279,7 @@ body:not(.paneloff) #ficha{left:calc(50% - 200px)}
         <li>JPG o PNG, lado largo de 2.000 a 4.000 px</li><li>Recorta el marco o el fondo de la foto: solo la obra</li>
         <li>El nombre del archivo pasa a ser el título; luego pon el ancho real en cm</li></ul></div>
     </div>
-    <button class="btn pri" id="help-x">Entendido</button> <span class="note" style="margin-left:10px">Versión R03</span>
+    <button class="btn pri" id="help-x">Entendido</button> <span class="note" style="margin-left:10px">Versión R04</span>
   </div>
 </div>
 <div id="ficha" hidden aria-live="polite"><div class="fa" id="fi-a"></div><div class="ft" id="fi-t"></div><div class="fm" id="fi-m"></div><div class="fd" id="fi-d"></div></div>
@@ -291,12 +311,14 @@ const DB={db:null,
   op(st,mode,fn){return new Promise((res)=>{if(!this.db)return res(null);try{const tx=this.db.transaction(st,mode);const rq=fn(tx.objectStore(st));tx.oncomplete=()=>res(rq?rq.result:null);tx.onerror=()=>res(null)}catch(e){res(null)}})},
   async get(st,k){const v=await this.op(st,'readonly',s=>s.get(k));return v??mem[st][k]??null},
   put(st,k,v){mem[st][k]=v;return this.op(st,'readwrite',s=>s.put(v,k))},
-  clear(st){mem[st]={};return this.op(st,'readwrite',s=>s.clear())}
+  clear(st){mem[st]={};return this.op(st,'readwrite',s=>s.clear())},
+  del(st,k){delete mem[st][k];return this.op(st,'readwrite',s=>s.delete(k))}
 };
 
 /* ---------- estado ---------- */
-const ROOM0={w1:14,d1:10,w2:10,d2:10,h:4.2,gap:2,t:.3,walls:'hormigon',wallColor:'#e8e5df',floor:'roble',bench:true,labels:true,sunEl:58,sunAz:205,clouds:.45,spotI:1,expo:1,texMax:4096,xrScale:1,q:'alta'};
-let S={name:'Mi museo',room:{...ROOM0},art:[],sculpt:[]};let selS=null,selId=null;
+const GAL=(new URLSearchParams(location.search).get('g')||'galeria').replace(/[^\w-]/g,'')||'galeria',SKEY=GAL==='galeria'?'state':'state-'+GAL,JNAME=GAL+'.json';
+const ROOM0={w1:16,d1:12,w2:7,d2:7,h:4.2,gap:1.8,t:.3,walls:'hormigon',wallColor:'#e8e5df',floor:'roble',labels:true,sunEl:58,sunAz:205,clouds:.45,spotI:1,expo:1,texMax:4096,xrScale:1,q:'alta'};
+let S={name:'Mi museo',room:{...ROOM0},art:[],sculpt:[],benches:[]};let selS=null,selId=null,selB=null;
 const FRAMES={
   ninguno:{name:'Sin marco (lienzo)',fw:0,depth:0,color:'#eeebe4'},
   negro:{name:'Galería negro',fw:2.5,depth:3.5,color:'#1c1c1c',rough:.55,metal:0,recess:1},
@@ -308,7 +330,7 @@ const FRAMES={
   flotante:{name:'Caja flotante',fw:1.2,depth:4.5,color:'#202020',rough:.5,metal:0,gap:1.2,recess:.5}
 };
 const byId=id=>S.art.find(a=>a.id===id);
-let saveT;function save(){clearTimeout(saveT);saveT=setTimeout(()=>DB.put('kv','state',JSON.parse(JSON.stringify(S))),400)}
+let saveT;function save(){clearTimeout(saveT);saveT=setTimeout(()=>DB.put('kv',SKEY,JSON.parse(JSON.stringify(S))),400)}
 const ENV={1:1.15,2:.3};
 
 /* ---------- three ---------- */
@@ -491,10 +513,6 @@ function buildRoom(){
   const ins=1.2,rh=r.h-.03;
   for(const[sx,sz,x,z]of[[r.w2-2*ins,.04,0,G.z2a-ins],[r.w2-2*ins,.04,0,G.z2b+ins],[.04,r.d2-2*ins,G.W2-ins,G.zc2],[.04,r.d2-2*ins,-G.W2+ins,G.zc2]]){const b=add(new THREE.BoxGeometry(sx,.035,sz),darkMat,false);b.position.set(x,rh,z)}
   buildRoof();
-  // banco en la sala 1
-  if(r.bench){const seat=new THREE.MeshStandardMaterial({color:'#a77b4f',map:woodTex(0),roughness:.6,envMapIntensity:ENV[1]});roomG.userData.mats.push(seat);
-    const s=add(new THREE.BoxGeometry(2,.07,.5),seat,false);s.position.set(0,.44,.6);s.castShadow=s.receiveShadow=true;
-    for(const dx of[-.85,.85]){const l=add(new THREE.BoxGeometry(.06,.41,.44),darkMat,false);l.position.set(dx,.205,.6);l.castShadow=true}}
 }
 function buildRoof(){const r=S.room,W=r.w1/2,D=r.d1/2,dx=.95,nz=Math.max(2,Math.round(r.d1/(dx*.866))),dz=r.d1/nz,rows=[];
   for(let j=0;j<=nz;j++){const z=-D+j*dz,off=(j%2)*dx/2,row=[-W];for(let x=-W+(off||dx);x<W-.2;x+=dx)row.push(x);row.push(W);rows.push(row.map(x=>new V3(x,roofY(x,z),z)))}
@@ -580,7 +598,7 @@ async function buildArt(a){
   artG.add(G);artObjs[a.id]=G;updateOutline();
 }
 async function buildAllArt(){for(const id of Object.keys(artObjs)){disposeTree(artObjs[id]);artG.remove(artObjs[id]);delete artObjs[id]}for(const a of S.art)await buildArt(a)}
-function updateOutline(){const show=!renderer.xr.isPresenting&&!$('#panel').classList.contains('off');for(const[id,g]of Object.entries(sculObjs))if(g.userData.ol)g.userData.ol.visible=show&&id===selS;for(const[id,g]of Object.entries(artObjs))g.userData.ol.visible=show&&id===selId}
+function updateOutline(){const show=!renderer.xr.isPresenting&&!$('#panel').classList.contains('off');for(const g of benchG.children)if(g.userData.ol)g.userData.ol.visible=show&&g.userData.benchId===selB;for(const[id,g]of Object.entries(sculObjs))if(g.userData.ol)g.userData.ol.visible=show&&id===selS;for(const[id,g]of Object.entries(artObjs))g.userData.ol.visible=show&&id===selId}
 
 /* ---------- focos de la sala 2 (se orientan solos a cada obra) ---------- */
 const fixGeo=new THREE.CylinderGeometry(.036,.048,.18,20),stemGeo=new THREE.CylinderGeometry(.008,.008,1,8),lensMat=new THREE.MeshBasicMaterial({color:'#fff4dc'}),lensGeo=new THREE.CircleGeometry(.032,20);
@@ -603,11 +621,11 @@ function buildSpots(){
 const dirty=new Set();let roomDirty=false,queued=false;
 function markArt(id){dirty.add(id);queue()}function markRoom(){roomDirty=true;queue()}
 function queue(){if(queued)return;queued=true;requestAnimationFrame(async()=>{queued=false;
-  if(roomDirty){roomDirty=false;dirty.clear();dirtyS.clear();fitArt();fitSculpt();buildRoom();buildSky();await buildAllArt();await buildAllSculpt()}else{for(const id of[...dirty]){dirty.delete(id);await buildArt(byId(id))}for(const id of[...dirtyS]){dirtyS.delete(id);await buildSculpt(byS(id))}}
+  if(roomDirty){roomDirty=false;dirty.clear();dirtyS.clear();fitArt();fitSculpt();fitBenches();buildRoom();buildSky();buildBenches();await buildAllArt();await buildAllSculpt()}else{for(const id of[...dirty]){dirty.delete(id);await buildArt(byId(id))}for(const id of[...dirtyS]){dirtyS.delete(id);await buildSculpt(byS(id))}}
   buildSpots();shadowsDirty();renderPlan();save()})}
 
 /* ---------- colocación ---------- */
-const ORDER=['1Nl','1Nr','1E','1O','2N','2E','2O','2Sl','2Sr','1S'];
+const ORDER=['1Nl','1Nr','1E','1O','1S','2N','2E','2O','2Sl','2Sr'];
 function fitArt(){const W=walls();for(const a of S.art){if(!W[a.wall]){a.wall='1Nl';autoPlace(a)}const wl=W[a.wall],d=dims(a),lim=Math.max(0,wl.len/2-d.ow/2);a.u=clamp(a.u,-lim,lim);a.y=clamp(a.y,Math.min(d.oh/2+.2,wl.h/2),Math.max(wl.h-d.oh/2-.05,wl.h/2))}}
 function autoPlace(a){const W=walls(),d=dims(a);
   for(const k of ORDER){const wl=W[k];if(!wl)continue;const on=S.art.filter(b=>b!==a&&b.wall===k);
@@ -635,7 +653,7 @@ async function loadModel(id){if(modelInfo[id])return modelInfo[id];let obj,kind=
   return modelInfo[id]={obj,tris:Math.round(tris),kind};
 }
 function fitSculpt(){for(const x of S.sculpt){[x.x,x.z]=clampXZ(x.x,x.z,.6)}}
-function placeS(sc){const G=geo(),c=[];for(let x=-G.W1;x<=G.W1;x+=.5)for(let z=G.z2b;z<=G.D1;z+=.5){if(!inside(x,z,1.6))continue;if(Math.abs(x)<G.g+1.2&&z>G.z2a-1.8&&z<-G.D1+1.8)continue;if(S.room.bench&&Math.abs(x)<1.7&&Math.abs(z-.6)<1.1)continue;c.push([x,z])}
+function placeS(sc){const G=geo(),c=[];for(let x=-G.W1;x<=G.W1;x+=.5)for(let z=G.z2b;z<=G.D1;z+=.5){if(!inside(x,z,1.6))continue;if(Math.abs(x)<G.g+1.2&&z>G.z2a-1.8&&z<-G.D1+1.8)continue;if(S.benches.some(b=>Math.hypot(b.x-x,b.z-z)<(+b.len||200)/200+1))continue;c.push([x,z])}
   c.sort((a,b)=>Math.hypot(a[0]+3.5,a[1]-1.5)-Math.hypot(b[0]+3.5,b[1]-1.5));
   for(const[x,z]of c){if(S.sculpt.some(o=>o!==sc&&Math.hypot(o.x-x,o.z-z)<2))continue;sc.x=x;sc.z=z;return}
   sc.x=-3;sc.z=2}
@@ -682,8 +700,9 @@ function demoPaint(i){const[c,x]=cv(1400,i%3===0?1050:i%3===1?1750:1400),W=c.wid
   else{for(let k=0;k<26;k++){x.fillStyle=P[k%3];x.globalAlpha=.7;x.beginPath();x.moveTo(R()*W,R()*H);x.lineTo(R()*W,R()*H);x.lineTo(R()*W,R()*H);x.fill()}x.globalAlpha=1}
   grain(x,W,H,14);return new Promise(r=>c.toBlob(r,'image/jpeg',.9))}
 async function makeDemo(){
-  const T=[['Campo rojo','Óleo sobre lienzo',120,'ninguno','1Nl'],['Órbitas','Acrílico sobre tabla',70,'blanco','1Nr',8],['Colinas de tarde','Óleo sobre lienzo',110,'dorado','2N'],['Franjas','Acrílico sobre lienzo',140,'flotante','2E'],['Marea nocturna','Óleo sobre tabla',90,'nogal','2O'],['Trazo','Tinta sobre papel',60,'roble','1E',10],['Fragmentos','Técnica mixta',100,'negro','1O']];
+  const T=[['Campo rojo','Óleo sobre lienzo',120,'ninguno','1Nl'],['Órbitas','Acrílico sobre tabla',70,'blanco','1Nr',8],['Colinas de tarde','Óleo sobre lienzo',110,'dorado','1E'],['Franjas','Acrílico sobre lienzo',140,'flotante','1O'],['Marea nocturna','Óleo sobre tabla',90,'nogal','1S'],['Trazo','Tinta sobre papel',60,'roble','1E',10],['Fragmentos','Técnica mixta',100,'negro','1O']];
   S.sculpt=[];{const k=newSculpt('demo-knot','demo','Nudo');Object.assign(k,{author:'Obra de ejemplo',year:'2026',tech:'Mármol',x:0,z:geo().zc2});S.sculpt.push(k)}
+  S.benches=[{id:uid(),x:0,z:.8,rot:0,len:220,wood:'roble'},{id:uid(),x:0,z:-2.6,rot:0,len:220,wood:'roble'}];
   S.art=[];for(let i=0;i<T.length;i++){const id='demo-'+i;await DB.put('img',id,await demoPaint(i));forgetImage(id);await loadImage(id);
     const[t,tech,w,frame,wall,mat]=T[i];S.art.push({id:uid(),img:id,title:t,author:'Obra de ejemplo',year:'2026',tech,wall,u:0,y:1.5,w,frame,fw:FRAMES[frame].fw,mat:mat||0,matColor:'#fbfaf6',label:true,spot:true})}
   spread();
@@ -691,7 +710,8 @@ async function makeDemo(){
 function migrate(st){const old=!('w1' in (st.room||{}));const room=old?{...ROOM0,texMax:st.room?.texMax||4096,xrScale:st.room?.xrScale||1}:{...ROOM0,...st.room};
   const map={E:'1E',O:'1O',S:'1S',P1:'2E',P2:'2O'};
   const art=(st.art||[]).map(a=>old?{...a,wall:a.wall==='N'?(a.u<0?'1Nl':'1Nr'):(map[a.wall]||'2N'),u:0}:a);
-  return{state:{name:st.name||'Mi museo',room,art,sculpt:st.sculpt||[]},old}}
+  const benches=Array.isArray(st.benches)?st.benches:(st.room?.bench===false?[]:[{id:uid(),x:0,z:.6,rot:0,len:200,wood:'roble'}]);delete room.bench;
+  return{state:{name:st.name||'Mi museo',room,art,sculpt:st.sculpt||[],benches},old}}
 
 /* ---------- jugador ---------- */
 let yaw=0,pitch=0,anim=null;const keys={};
@@ -716,9 +736,9 @@ const cvs=renderer.domElement;let drag=null;
 cvs.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY,m:0};cvs.setPointerCapture(e.pointerId)});
 cvs.addEventListener('pointermove',e=>{if(!drag)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;if(Math.abs(dx)+Math.abs(dy)>3)drag.m=1;if(!drag.m)return;
   anim=null;yaw+=dx*.0045*(e.pointerType==='touch'?1.4:1);pitch=clamp(pitch+dy*.0035,-1.25,1.25);drag.x=e.clientX;drag.y=e.clientY});
-cvs.addEventListener('pointerup',e=>{if(drag&&!drag.m){const p=pickScreen(e);if(p?.art)select(p.art.id,true);else if(p?.sc)selectS(p.sc.id,true)}drag=null});
+cvs.addEventListener('pointerup',e=>{if(drag&&!drag.m){const p=pickScreen(e);if(p?.art)select(p.art.id,true);else if(p?.sc)selectS(p.sc.id,true);else if(p?.bn)selectB(p.bn.id,true)}drag=null});
 cvs.addEventListener('dblclick',e=>{const p=pickScreen(e);if(p?.art)goToArt(p.art);else if(p?.sc)goToSculpt(p.sc)});
-function pickAt(ray,max=99){const h=ray.intersectObjects([...artG.children,...sculG.children],true)[0];if(!h||h.distance>max)return null;let o=h.object;while(o&&!o.userData.artId&&!o.userData.sculId)o=o.parent;if(!o)return null;return o.userData.artId?{art:byId(o.userData.artId)}:{sc:byS(o.userData.sculId)}}
+function pickAt(ray,max=99){const h=ray.intersectObjects([...artG.children,...sculG.children,...benchG.children],true)[0];if(!h||h.distance>max)return null;let o=h.object;while(o&&!o.userData.artId&&!o.userData.sculId&&!o.userData.benchId)o=o.parent;if(!o)return null;return o.userData.artId?{art:byId(o.userData.artId)}:o.userData.sculId?{sc:byS(o.userData.sculId)}:{bn:byB(o.userData.benchId)}}
 function pickScreen(e){const rc=new THREE.Raycaster(),p=new THREE.Vector2(e.clientX/innerWidth*2-1,-(e.clientY/innerHeight)*2+1);rc.setFromCamera(p,camera);return pickAt(rc)}
 addEventListener('keydown',e=>{if(/INPUT|SELECT|TEXTAREA/.test(e.target.tagName))return;keys[e.code]=1;if(e.code==='KeyH')toggleHelp()});
 addEventListener('keyup',e=>{keys[e.code]=0});addEventListener('blur',()=>{for(const k in keys)keys[k]=0});
@@ -800,33 +820,36 @@ function renderPlan(){const r=S.room,G=geo(),W=walls(),p=.6,x0=-Math.max(G.W1,G.
   for(const a of S.art){const w=W[a.wall];if(!w)continue;const d=dims(a),c=w.c.clone().addScaledVector(w.r,a.u).addScaledVector(w.n,.12),p1=c.clone().addScaledVector(w.r,-d.ow/2),p2=c.clone().addScaledVector(w.r,d.ow/2);
     const ln=`x1="${p1.x.toFixed(3)}" y1="${p1.z.toFixed(3)}" x2="${p2.x.toFixed(3)}" y2="${p2.z.toFixed(3)}"`;
     h+=`<line class="pl-art${a.id===selId?' on':''}" ${ln}/><line class="pl-hit" data-id="${esc(a.id)}" ${ln}/>`}
+  for(const b of S.benches){const L=(+b.len||200)/100;h+=`<rect class="pl-bn${b.id===selB?' on':''}" data-bid="${esc(b.id)}" x="${(b.x-L/2).toFixed(3)}" y="${(b.z-.25).toFixed(3)}" width="${L.toFixed(3)}" height=".5" transform="rotate(${-(+b.rot||0)} ${b.x} ${b.z})"/>`}
   for(const x of S.sculpt){const pw=sculObjs[x.id]?.userData.pw||.5;h+=`<rect class="pl-sc${x.id===selS?' on':''}" data-sid="${esc(x.id)}" x="${(x.x-pw/2).toFixed(3)}" y="${(x.z-pw/2).toFixed(3)}" width="${pw.toFixed(3)}" height="${pw.toFixed(3)}" transform="rotate(${-(+x.rot||0)} ${x.x} ${x.z})"/>`}
   h+=`<g id="pl-me"><circle r=".3" fill="#e2552c" fill-opacity=".25"/><path d="M0 .55 L-.26 -.18 L.26 -.18Z"/></g>`;
   plan.innerHTML=h;updateMe()}
 function updateMe(){const g=$('#pl-me');if(!g)return;dolly.updateMatrixWorld(true);const h=headWorld(),d=new V3();camera.getWorldDirection(d);
   g.setAttribute('transform',`translate(${h.x.toFixed(2)} ${h.z.toFixed(2)}) rotate(${(Math.atan2(d.z,d.x)*180/Math.PI-90).toFixed(1)})`)}
 function svgPt(e){const pt=plan.createSVGPoint();pt.x=e.clientX;pt.y=e.clientY;const q=pt.matrixTransform(plan.getScreenCTM().inverse());return new V3(q.x,0,q.y)}
-let pdrag=null,sdrag=null;
-plan.addEventListener('pointerdown',e=>{const id=e.target.dataset?.id,sid=e.target.dataset?.sid;
+let pdrag=null,sdrag=null,bdrag=null;
+plan.addEventListener('pointerdown',e=>{const id=e.target.dataset?.id,sid=e.target.dataset?.sid,bid=e.target.dataset?.bid;
+  if(bid){selectB(bid);bdrag=bid;plan.setPointerCapture(e.pointerId);e.preventDefault();return}
   if(sid){selectS(sid);sdrag=sid;plan.setPointerCapture(e.pointerId);e.preventDefault();return}
   if(id){select(id);pdrag=id;plan.setPointerCapture(e.pointerId);e.preventDefault();return}
   const p=svgPt(e);if(inside(p.x,p.z,.2)){goTo(p,yaw,false);setTimeout(clampPlayer,720)}});
-plan.addEventListener('pointermove',e=>{if(sdrag){const x=byS(sdrag);if(!x)return;const p=svgPt(e);x.x=Math.round(p.x*20)/20;x.z=Math.round(p.z*20)/20;fitSculpt();markS(x.id);fillS();return}
+plan.addEventListener('pointermove',e=>{if(bdrag){const b=byB(bdrag);if(!b)return;const p=svgPt(e);b.x=Math.round(p.x*20)/20;b.z=Math.round(p.z*20)/20;benchChanged(false);return}
+  if(sdrag){const x=byS(sdrag);if(!x)return;const p=svgPt(e);x.x=Math.round(p.x*20)/20;x.z=Math.round(p.z*20)/20;fitSculpt();markS(x.id);fillS();return}
   if(!pdrag)return;const a=byId(pdrag);if(!a)return;const p=svgPt(e),W=walls(),d=dims(a);
   let best=null;for(const[k,w]of Object.entries(W)){const rel=p.clone().sub(w.c),u=rel.dot(w.r),dn=rel.dot(w.n);if(dn<-.25||Math.abs(u)>w.len/2+.3||d.ow>w.len)continue;if(!best||dn<best.dn)best={k,u,dn,w}}
   if(!best)return;const lim=Math.max(0,best.w.len/2-d.ow/2);
   if(a.wall!==best.k){a.wall=best.k;a.y=clamp(a.y,d.oh/2+.05,Math.max(d.oh/2+.05,best.w.h-d.oh/2-.05))}
   a.u=Math.round(clamp(best.u,-lim,lim)*100)/100;markArt(a.id);fillEditor()});
-plan.addEventListener('pointerup',()=>{if(pdrag||sdrag){pdrag=null;sdrag=null;renderList()}});
+plan.addEventListener('pointerup',()=>{if(bdrag){bdrag=null;renderList();save()}if(pdrag||sdrag){pdrag=null;sdrag=null;renderList()}});
 
 /* ---------- panel: obras ---------- */
 function renderList(){$('#list').innerHTML=S.art.map(a=>{const d=dims(a),w=walls()[a.wall];
-  return`<button class="it${a.id===selId?' on':''}" data-id="${esc(a.id)}"><img alt="" src="${imgInfo[a.img]?.thumb||''}"><span><b>${esc(a.title||'Sin título')}</b><small>${esc(w?.name||a.wall)} · ${Math.round(d.w*100)} × ${Math.round(d.h*100)} cm</small></span></button>`}).join('')+S.sculpt.map(x=>`<button class="it${x.id===selS?' on':''}" data-sid="${esc(x.id)}"><span class="ico"><svg width="26" height="30" viewBox="0 0 26 30"><path d="M13 2c4 0 6 3 6 7s-3 6-3 9h-6c0-3-3-5-3-9s2-7 6-7z" fill="#cfcbc3"/><rect x="5" y="19" width="16" height="10" fill="#8f8c86"/></svg></span><span><b>${esc(x.title||'Sin título')}</b><small>Escultura · sala ${roomOfZ(x.z)} · ${Math.round(+x.h||0)} cm de alto</small></span></button>`).join('')||'<p class="note">Aún no hay obras. Añade imágenes o modelos arriba.</p>'}
-$('#list').addEventListener('click',e=>{const b=e.target.closest('.it');if(!b)return;if(b.dataset.sid)selectS(b.dataset.sid);else select(b.dataset.id)});
-function select(id,fromScene){selId=id;selS=null;fillS();fillEditor();renderList();renderPlan();updateOutline();
+  return`<button class="it${a.id===selId?' on':''}" data-id="${esc(a.id)}"><img alt="" src="${imgInfo[a.img]?.thumb||''}"><span><b>${esc(a.title||'Sin título')}</b><small>${esc(w?.name||a.wall)} · ${Math.round(d.w*100)} × ${Math.round(d.h*100)} cm</small></span></button>`}).join('')+S.sculpt.map(x=>`<button class="it${x.id===selS?' on':''}" data-sid="${esc(x.id)}"><span class="ico"><svg width="26" height="30" viewBox="0 0 26 30"><path d="M13 2c4 0 6 3 6 7s-3 6-3 9h-6c0-3-3-5-3-9s2-7 6-7z" fill="#cfcbc3"/><rect x="5" y="19" width="16" height="10" fill="#8f8c86"/></svg></span><span><b>${esc(x.title||'Sin título')}</b><small>Escultura · sala ${roomOfZ(x.z)} · ${Math.round(+x.h||0)} cm de alto</small></span></button>`).join('')+S.benches.map((b,i)=>`<button class="it${b.id===selB?' on':''}" data-bid="${esc(b.id)}"><span class="ico"><svg width="34" height="20" viewBox="0 0 34 20"><rect x="1" y="5" width="32" height="5" fill="#a77b4f"/><rect x="5" y="10" width="3" height="9" fill="#8f8c86"/><rect x="26" y="10" width="3" height="9" fill="#8f8c86"/></svg></span><span><b>Banco ${i+1}</b><small>Sala ${roomOfZ(b.z)} · ${Math.round(+b.len||200)} cm · ${Math.round(+b.rot||0)}°</small></span></button>`).join('')||'<p class="note">Aún no hay obras. Añade imágenes o modelos arriba.</p>'}
+$('#list').addEventListener('click',e=>{const b=e.target.closest('.it');if(!b)return;if(b.dataset.bid)selectB(b.dataset.bid);else if(b.dataset.sid)selectS(b.dataset.sid);else select(b.dataset.id)});
+function select(id,fromScene){selId=id;selS=null;selB=null;fillB();fillS();fillEditor();renderList();renderPlan();updateOutline();
   if(fromScene){openPanel(true);tab('obras');$('#ed').scrollIntoView({block:'nearest'})}}
 const pair=(a,b,v)=>{for(const id of[a,b]){const el=$('#'+id);if(el&&document.activeElement!==el)el.value=v}};
-function fillEditor(){const a=byId(selId);$('#ed').hidden=!a;$('#ed-empty').hidden=!!a||!!byS(selS);if(!a)return;
+function fillEditor(){const a=byId(selId);$('#ed').hidden=!a;syncEmpty();if(!a)return;
   const W=walls(),wl=W[a.wall],d=dims(a),info=imgInfo[a.img];if(!wl)return;
   $('#ed-t').textContent=a.title||'Sin título';
   const C=crop(a),pxw=info?Math.round(info.px[0]*(1-C.l-C.r)):0,pxh=info?Math.round(info.px[1]*(1-C.t-C.b)):0,ppi=info?Math.round(pxw/(a.w/2.54)):0;
@@ -863,10 +886,10 @@ $('#repl').onchange=async e=>{const a=byId(selId),f=e.target.files[0];e.target.v
 $('#dist').onclick=distribute;
 $('#align').onclick=()=>{for(const a of S.art)a.y=1.5;fitArt();markRoom();fillEditor();toast('Centros de las obras a 1,50 m del suelo')};
 
-function selectS(id,fromScene){selS=id;selId=null;fillEditor();fillS();renderList();renderPlan();updateOutline();
+function selectS(id,fromScene){selS=id;selId=null;selB=null;fillB();fillEditor();fillS();renderList();renderPlan();updateOutline();
   if(fromScene){openPanel(true);tab('obras');$('#es').scrollIntoView({block:'nearest'})}}
 $('#s-mat').innerHTML=Object.entries(SMATS).map(([k,m])=>`<option value="${k}">${m.name}</option>`).join('');
-function fillS(){const x=byS(selS);$('#es').hidden=!x;$('#ed-empty').hidden=!!x||!!byId(selId);if(!x)return;const G=geo(),info=modelInfo[x.model];
+function fillS(){const x=byS(selS);$('#es').hidden=!x;syncEmpty();if(!x)return;const G=geo(),info=modelInfo[x.model];
   $('#es-t').textContent=x.title||'Sin título';
   $('#es-meta').textContent=`Sala ${roomOfZ(x.z)} · `+(info?`${info.tris.toLocaleString('es-ES')} triángulos`+(info.tris>400000?' · pesado para las Quest':''):'Cargando modelo…')+` · peana ${Math.round((sculObjs[x.id]?.userData.pw||0)*100)} cm de lado`;
   for(const k of['title','author','year','tech','desc']){const el=$('#s-'+k);if(document.activeElement!==el)el.value=x[k]||''}
@@ -896,16 +919,54 @@ $('#add').onchange=e=>{addFiles(e.target.files);e.target.value=''};
 addEventListener('dragover',e=>e.preventDefault());
 addEventListener('drop',e=>{e.preventDefault();const fs=[...e.dataTransfer.files];const j=fs.find(f=>/json$/i.test(f.name));if(j){importFile(j);return}for(const m of fs.filter(f=>/\.(glb|stl)$/i.test(f.name)))addModel(m);addFiles(fs)});
 
+/* ---------- bancos ---------- */
+const benchG=new THREE.Group();scene.add(benchG);
+const BWOOD={roble:{c:'#a77b4f',w:1},nogal:{c:'#5e3d26',w:1},negro:{c:'#232323'},blanco:{c:'#ecebe7'}};
+const byB=id=>S.benches.find(b=>b.id===id);
+function fitBenches(){for(const b of S.benches){b.len=clamp(+b.len||200,60,500);[b.x,b.z]=clampXZ(+b.x||0,+b.z||0,.45)}}
+function buildBenches(){disposeTree(benchG);benchG.clear();
+  for(const b of S.benches){const room=roomOfZ(b.z),M=BWOOD[b.wood]||BWOOD.roble,L=(+b.len||200)/100,G=new THREE.Group();G.userData.benchId=b.id;
+    const sm=new THREE.MeshStandardMaterial({color:M.c,map:M.w?woodTex(0):null,roughness:M.w?.6:.45,envMapIntensity:ENV[room],...EM(room)});
+    const seat=new THREE.Mesh(new THREE.BoxGeometry(L,.07,.5),sm);seat.position.y=.44;seat.userData.own=1;seat.castShadow=seat.receiveShadow=true;G.add(seat);
+    const lx=Math.max(.12,L/2-.15);for(const dx of[-lx,lx]){const l=new THREE.Mesh(new THREE.BoxGeometry(.06,.41,.44),darkMat);l.position.set(dx,.205,0);l.castShadow=true;G.add(l)}
+    const ol=new THREE.Box3Helper(new THREE.Box3(new V3(-L/2-.04,0,-.29),new V3(L/2+.04,.52,.29)),0xe2552c);ol.userData.own=1;noRay(ol);G.add(ol);G.userData.ol=ol;
+    G.position.set(b.x,0,b.z);G.rotation.y=(+b.rot||0)*Math.PI/180;benchG.add(G)}
+  updateOutline()}
+function benchChanged(full=true){fitBenches();buildBenches();shadowsDirty();renderPlan();fillB();if(full){renderList();save()}}
+function syncEmpty(){$('#ed-empty').hidden=!!(byId(selId)||byS(selS)||byB(selB))}
+function selectB(id,fromScene){selB=id;selId=null;selS=null;fillEditor();fillS();fillB();renderList();renderPlan();updateOutline();
+  if(fromScene){openPanel(true);tab('obras');$('#eb').scrollIntoView({block:'nearest'})}}
+function fillB(){const b=byB(selB);$('#eb').hidden=!b;syncEmpty();if(!b)return;const G=geo();
+  $('#eb-meta').textContent=`Sala ${roomOfZ(b.z)} · ${Math.round(b.len)} cm de largo · se mueve también arrastrándolo en la planta`;
+  $('#b-x').min=-Math.max(G.W1,G.W2)+.4;$('#b-x').max=Math.max(G.W1,G.W2)-.4;$('#b-z').min=G.z2b+.4;$('#b-z').max=G.D1-.4;
+  pair('b-x','b-xn',(+b.x).toFixed(2));pair('b-z','b-zn',(+b.z).toFixed(2));pair('b-rot','b-rotn',Math.round(+b.rot||0));pair('b-len','b-lenn',Math.round(+b.len||200));$('#b-wood').value=b.wood||'roble'}
+$('#eb').addEventListener('input',e=>{const b=byB(selB);if(!b)return;const t=e.target,k=t.id.slice(2).replace(/n$/,'');
+  if(k==='wood')b.wood=t.value;else{const n=parseFloat(t.value);if(isNaN(n))return;b[k]=k==='rot'?((n%360)+360)%360:n}
+  benchChanged()});
+$('#b-turn').onclick=()=>{const b=byB(selB);if(!b)return;b.rot=(((+b.rot||0)+90)%360);benchChanged()};
+$('#addB').onclick=()=>{dolly.updateMatrixWorld(true);const h=headWorld(),d=new V3();camera.getWorldDirection(d);d.y=0;if(d.lengthSq()<1e-4)d.set(0,0,-1);d.normalize();
+  const[x,z]=clampXZ(h.x+d.x*2.2,h.z+d.z*2.2,.6),b={id:uid(),x:Math.round(x*20)/20,z:Math.round(z*20)/20,rot:((Math.round(Math.atan2(-d.x,-d.z)*180/Math.PI)%360)+360)%360,len:200,wood:'roble'};
+  S.benches.push(b);benchChanged();selectB(b.id);toast('Banco añadido delante de ti. Arrástralo en la planta o gíralo aquí.')};
+$('#dupB').onclick=()=>{const b=byB(selB);if(!b)return;const c={...b,id:uid(),x:b.x+.8,z:b.z+.8};S.benches.push(c);benchChanged();selectB(c.id)};
+let delBArm=0;$('#delB').onclick=()=>{const b=byB(selB);if(!b)return;if(!delBArm){delBArm=1;$('#delB').textContent='¿Seguro? Pulsa otra vez';setTimeout(()=>{delBArm=0;$('#delB').textContent='Quitar'},2500);return}
+  delBArm=0;$('#delB').textContent='Quitar';S.benches=S.benches.filter(x=>x!==b);selB=null;benchChanged()};
+
+/* ---------- varios museos ---------- */
+$('#g-name').value=GAL==='galeria'?'':GAL;
+const openGal=()=>{const n=$('#g-name').value.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,'-').replace(/[^\w-]/g,'');location.search=!n||n==='galeria'?'':'?g='+n};
+$('#g-go').onclick=openGal;$('#g-name').addEventListener('keydown',e=>{if(e.key==='Enter')openGal()});
+$('#g-copy').onclick=async()=>{try{await navigator.clipboard.writeText(location.href);toast('Enlace copiado: '+location.href,4000)}catch(e){toast(location.href,6000)}};
+
 /* ---------- panel: sala ---------- */
 const RB=[['r-w1','r-w1n','w1'],['r-d1','r-d1n','d1'],['r-w2','r-w2n','w2'],['r-d2','r-d2n','d2'],['r-h','r-hn','h'],['r-gap','r-gapn','gap'],['r-el','r-eln','sunEl'],['r-az','r-azn','sunAz'],['r-cl','r-cln','clouds'],['r-spot','r-spotn','spotI'],['r-expo','r-expon','expo']];
-function fillRoom(){const r=S.room;$('#r-name').value=S.name;$('#h-name').textContent=S.name||'Mi museo';
-  for(const[a,b,k]of RB)pair(a,b,r[k]);$('#r-walls').value=r.walls;$('#r-wallc').value=r.wallColor;$('#r-floor').value=r.floor;$('#r-bench').checked=!!r.bench;$('#r-labels').checked=!!r.labels;
+function fillRoom(){const r=S.room;$('#r-name').value=S.name;$('#h-name').textContent=S.name||'Mi museo';document.title=(S.name||'Mi museo')+' · Sala VR';
+  for(const[a,b,k]of RB)pair(a,b,r[k]);$('#r-walls').value=r.walls;$('#r-wallc').value=r.wallColor;$('#r-floor').value=r.floor;$('#r-labels').checked=!!r.labels;
   $('#r-tex').value=String(r.texMax);$('#r-xr').value=String(r.xrScale);$('#r-q').value=r.q;renderer.toneMappingExposure=r.expo}
 let skyT;
 $('[data-p=sala]').addEventListener('input',e=>{const t=e.target,r=S.room;if(t.id==='r-name'){S.name=t.value;$('#h-name').textContent=t.value||'Mi museo';save();return}
   const rb=RB.find(x=>x[0]===t.id||x[1]===t.id);let kind='room';
   if(rb){const n=parseFloat(t.value);if(isNaN(n))return;r[rb[2]]=n;if(['sunEl','sunAz','clouds'].includes(rb[2]))kind='sky';else if(rb[2]==='spotI')kind='spot';else if(rb[2]==='expo')kind='expo'}
-  else if(t.id==='r-bench'||t.id==='r-labels')r[t.id.slice(2)]=t.checked;
+  else if(t.id==='r-labels')r.labels=t.checked;
   else if(t.id==='r-walls')r.walls=t.value;else if(t.id==='r-wallc')r.wallColor=t.value;else if(t.id==='r-floor')r.floor=t.value;
   r.w1=clamp(r.w1,6,30);r.d1=clamp(r.d1,6,30);r.h=clamp(r.h,3,8);r.gap=clamp(r.gap,1,Math.min(4,r.w1-1,r.w2-1));r.w2=clamp(r.w2,Math.max(4,r.gap+1),30);r.d2=clamp(r.d2,4,30);
   r.sunEl=clamp(r.sunEl,10,85);r.clouds=clamp(r.clouds,0,.9);r.spotI=clamp(r.spotI,.1,4);r.expo=clamp(r.expo,.3,3);
@@ -918,21 +979,21 @@ $('[data-p=archivo]').addEventListener('input',e=>{const t=e.target;if(t.id==='r
 /* ---------- archivo ---------- */
 const b2d=b=>new Promise(r=>{const f=new FileReader();f.onload=()=>r(f.result);f.readAsDataURL(b)});
 function d2b(u){const[h,d]=u.split(','),bin=atob(d),a=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)a[i]=bin.charCodeAt(i);return new Blob([a],{type:(h.match(/:(.*?);/)||[])[1]||'image/jpeg'})}
-$('#exp').onclick=async()=>{toast('Preparando galeria.json…',9000);const images={};
+$('#exp').onclick=async()=>{toast('Preparando '+JNAME+'…',9000);const images={};
   for(const id of new Set([...S.art.map(a=>a.img),...S.sculpt.map(x=>x.model).filter(m=>m!=='demo-knot')])){const b=await DB.get('img',id);if(b)images[id]=await b2d(b)}
-  const data={app:'sala-vr',version:3,saved:new Date().toISOString(),name:S.name,room:S.room,art:S.art,sculpt:S.sculpt,images};
+  const data={app:'sala-vr',version:4,saved:new Date().toISOString(),name:S.name,room:S.room,art:S.art,sculpt:S.sculpt,benches:S.benches,images};
   const url=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'}));
-  try{const a=document.createElement('a');a.href=url;a.download='galeria.json';document.body.appendChild(a);a.click();a.remove();toast('galeria.json descargado ('+Object.keys(images).length+' archivos)')}catch(e){toast('Este visor no permite descargas: abre la sala desde tu propia web')}};
+  try{const a=document.createElement('a');a.href=url;a.download=JNAME;document.body.appendChild(a);a.click();a.remove();toast(JNAME+' descargado ('+Object.keys(images).length+' archivos)')}catch(e){toast('Este visor no permite descargas: abre la sala desde tu propia web')}};
 async function importData(j){if(!j||!Array.isArray(j.art))throw new Error('formato');
   for(const[id,src]of Object.entries(j.images||{})){const blob=String(src).startsWith('data:')?d2b(src):await(await fetch(src)).blob();await DB.put('img',id,blob);forgetImage(id);delete modelInfo[id]}
-  const m=migrate(j);S=m.state;for(const a of S.art)await loadImage(a.img);if(m.old)spread();selId=null;selS=null;fillS();fillRoom();fitArt();fitSculpt();buildRoom();buildSky();await buildAllArt();await buildAllSculpt();buildSpots();shadowsDirty();fillEditor();renderList();renderPlan();resetPlayer();save()}
+  const m=migrate(j);S=m.state;for(const a of S.art)await loadImage(a.img);if(m.old)spread();selId=null;selS=null;fillS();selB=null;fillB();fillRoom();fitArt();fitSculpt();fitBenches();buildRoom();buildSky();buildBenches();await buildAllArt();await buildAllSculpt();buildSpots();shadowsDirty();fillEditor();renderList();renderPlan();resetPlayer();save()}
 async function importFile(f){try{toast('Importando…',9000);await importData(JSON.parse(await f.text()));toast('Museo importado')}catch(e){toast('El archivo no es una galería válida')}}
 $('#imp').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)importFile(f)};
-async function loadServer(silent){try{const r=await fetch('galeria.json',{cache:'no-store'});if(!r.ok)throw 0;await importData(await r.json());if(!silent)toast('galeria.json cargado');return true}catch(e){if(!silent)toast('No hay galeria.json junto a esta página');return false}}
+async function loadServer(silent){try{const r=await fetch(JNAME,{cache:'no-store'});if(!r.ok)throw 0;await importData(await r.json());if(!silent)toast(JNAME+' cargado');return true}catch(e){if(!silent)toast('No hay '+JNAME+' junto a esta página');return false}}
 $('#srv').onclick=()=>loadServer(false);
 $('#demo').onclick=async()=>{S.room={...ROOM0,texMax:S.room.texMax,xrScale:S.room.xrScale,q:S.room.q};await makeDemo();S.name='Museo de ejemplo';fillRoom();markRoom();renderList();resetPlayer();toast('Museo de ejemplo cargado')};
 let wipeArm=0;$('#wipe').onclick=async()=>{if(!wipeArm){wipeArm=1;$('#wipe').textContent='¿Seguro? Pulsa otra vez';setTimeout(()=>{wipeArm=0;$('#wipe').textContent='Vaciar la sala'},2500);return}
-  wipeArm=0;$('#wipe').textContent='Vaciar la sala';S.art=[];S.sculpt=[];selId=null;selS=null;fillS();for(const k in modelInfo)delete modelInfo[k];await DB.clear('img');for(const k in imgInfo)forgetImage(k);markRoom();fillEditor();renderList();toast('Museo vacío')};
+  wipeArm=0;$('#wipe').textContent='Vaciar la sala';const ids=new Set([...S.art.map(a=>a.img),...S.sculpt.map(x=>x.model)].filter(k=>k&&!/^demo-/.test(k)));S.art=[];S.sculpt=[];selId=null;selS=null;fillS();for(const k of ids){delete modelInfo[k];forgetImage(k);await DB.del('img',k)}markRoom();fillEditor();renderList();toast('Museo vacío')};
 
 /* ---------- pestañas, panel, ayuda ---------- */
 function tab(t){$$('.tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.t===t));$$('.pbody').forEach(p=>p.hidden=p.dataset.p!==t)}
@@ -946,11 +1007,11 @@ if(innerWidth<700)openPanel(false);else{try{if(localStorage.getItem('salavr-pane
 
 /* ---------- arranque ---------- */
 (async()=>{
-  await DB.open();let st=null;try{st=await DB.get('kv','state')}catch(e){}
+  await DB.open();$$('.jn').forEach(e=>e.textContent=JNAME);let st=null;try{st=await DB.get('kv',SKEY)}catch(e){}
   if(st&&Array.isArray(st.art)){const m=migrate(st);S=m.state;for(const a of S.art)await loadImage(a.img);if(m.old){spread();fitSculpt();toast('Tu exposición se ha pasado al nuevo museo de dos salas',5000)}}
-  else if(!(await loadServer(true))){await makeDemo();S.name='Museo de ejemplo';save()}
+  else if(!(await loadServer(true))){await makeDemo();S.name=GAL==='galeria'?'Museo de ejemplo':GAL;save()}
   $('#loading').textContent='Generando hormigón, madera y cielo…';await new Promise(r=>setTimeout(r,30));
-  fillRoom();fitArt();fitSculpt();buildRoom();buildSky();await buildAllArt();await buildAllSculpt();buildSpots();shadowsDirty();resetPlayer();renderList();renderPlan();fillEditor();setupVR();save();
+  fillRoom();fitArt();fitSculpt();fitBenches();buildRoom();buildSky();buildBenches();await buildAllArt();await buildAllSculpt();buildSpots();shadowsDirty();resetPlayer();renderList();renderPlan();fillEditor();setupVR();save();
   $('#loading').remove();
   try{if(!localStorage.getItem('salavr-help')){toggleHelp();localStorage.setItem('salavr-help','1')}}catch(e){}
 })();
